@@ -11,6 +11,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.Editable;
@@ -34,6 +35,7 @@ import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -67,6 +69,7 @@ import org.schabi.newpipe.extractor.search.SearchExtractor;
 import org.schabi.newpipe.extractor.search.SearchInfo;
 import org.schabi.newpipe.extractor.services.peertube.linkHandler.PeertubeSearchQueryHandlerFactory;
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory;
+import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.fragments.BackPressable;
 import org.schabi.newpipe.fragments.list.BaseListFragment;
 import org.schabi.newpipe.ktx.AnimationType;
@@ -362,6 +365,7 @@ public class SearchFragment extends BaseListFragment<SearchInfo, ListExtractor.I
     protected void initViews(final View rootView, final Bundle savedInstanceState) {
         super.initViews(rootView, savedInstanceState);
 
+        setupFilterChips();
         searchBinding.suggestionsList.setAdapter(suggestionListAdapter);
         // animations are just strange and useless, since the suggestions keep changing too much
         searchBinding.suggestionsList.setItemAnimator(null);
@@ -1093,6 +1097,83 @@ public class SearchFragment extends BaseListFragment<SearchInfo, ListExtractor.I
         }
 
         super.handleResult(result);
+        applyClientFilter();
+    }
+
+    /*//////////////////////////////////////////////////////////////////////////
+    // Quick filter chips
+    //////////////////////////////////////////////////////////////////////////*/
+
+    private static final String[][] CHIPS = {
+            {"All", "", ""},
+            {"Videos", "videos", ""},
+            {"Channels", "channels", ""},
+            {"Playlists", "playlists", ""},
+            {"Live", "videos", "live"},
+            {"Under 4 min", "videos", "short"},
+    };
+    private String clientFilter = "";
+    private int selectedChip = 0;
+
+    private void setupFilterChips() {
+        final LinearLayout row = searchBinding.getRoot().findViewById(R.id.search_chips);
+        final float d = getResources().getDisplayMetrics().density;
+        row.removeAllViews();
+        for (int i = 0; i < CHIPS.length; i++) {
+            final int index = i;
+            final TextView chip = new TextView(requireContext());
+            chip.setText(CHIPS[i][0]);
+            chip.setTextSize(13);
+            chip.setTextColor(Color.WHITE);
+            chip.setPadding((int) (14 * d), (int) (6 * d), (int) (14 * d), (int) (6 * d));
+            final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd((int) (6 * d));
+            chip.setLayoutParams(lp);
+            styleChip(chip, i == selectedChip);
+            chip.setOnClickListener(v -> {
+                selectedChip = index;
+                contentFilter = CHIPS[index][1].isEmpty()
+                        ? new String[0] : new String[]{CHIPS[index][1]};
+                clientFilter = CHIPS[index][2];
+                for (int c = 0; c < row.getChildCount(); c++) {
+                    styleChip((TextView) row.getChildAt(c), c == index);
+                }
+                if (!TextUtils.isEmpty(searchString)) {
+                    search(searchString, contentFilter, sortFilter);
+                }
+            });
+            row.addView(chip);
+        }
+        Log.d(TAG, "setupFilterChips: chips=" + row.getChildCount() + " rowParent="
+                + row.getParent() + " visibility=" + row.getVisibility());
+    }
+
+    private void styleChip(final TextView chip, final boolean selected) {
+        final GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(100 * getResources().getDisplayMetrics().density);
+        bg.setColor(selected ? 0x55FFFFFF : 0x1AFFFFFF);
+        bg.setStroke((int) getResources().getDisplayMetrics().density, 0x88FFFFFF);
+        chip.setBackground(bg);
+    }
+
+    /** Applies the client-side chips (Live, Under 4 min) to the results shown so far. */
+    private void applyClientFilter() {
+        if (clientFilter.isEmpty()) {
+            return;
+        }
+        final boolean liveOnly = "live".equals(clientFilter);
+        infoListAdapter.getItemsList().removeIf(item -> {
+            if (!(item instanceof StreamInfoItem)) {
+                return true;
+            }
+            final StreamInfoItem stream = (StreamInfoItem) item;
+            if (liveOnly) {
+                return !stream.getStreamType().name().contains("LIVE");
+            }
+            return stream.getDuration() <= 0 || stream.getDuration() >= 240;
+        });
+        infoListAdapter.notifyDataSetChanged();
     }
 
     private void handleSearchSuggestion() {
@@ -1151,6 +1232,7 @@ public class SearchFragment extends BaseListFragment<SearchInfo, ListExtractor.I
         // still holds the correct value during the error handling
         nextPage = result.getNextPage();
         super.handleNextItems(result);
+        applyClientFilter();
     }
 
     @Override

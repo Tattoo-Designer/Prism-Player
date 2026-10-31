@@ -34,11 +34,27 @@
         android:layout_marginRight="8dp"
         android:background="?attr/separator_color" />
 
+    <HorizontalScrollView
+        android:id="@+id/search_chips_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/search_meta_info_separator"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/search_chips"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="6dp" />
+    </HorizontalScrollView>
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/items_list"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_below="@+id/search_meta_info_separator"
+        android:layout_below="@+id/search_chips_scroll"
         android:scrollbars="vertical"
         app:layoutManager="LinearLayoutManager"
         tools:listitem="@layout/list_stream_item" />
