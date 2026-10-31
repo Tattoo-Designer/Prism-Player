@@ -79,6 +79,9 @@ data class StreamItem(
                 (4 * density).toInt()
             )
         }
+        // The ⋮ button does the same as a long press (play, enqueue, share, ...).
+        viewBinding.itemMoreButton.visibility = View.VISIBLE
+        viewBinding.itemMoreButton.setOnClickListener { viewBinding.root.performLongClick() }
         viewBinding.itemVideoTitleView.text = stream.title
         viewBinding.itemUploaderView.text = stream.uploader
 

@@ -186,10 +186,25 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
             }
             return true;
         });
+        // The ⋮ button opens the same menu as a long press (play, enqueue, share, ...).
+        final View moreButton = itemView.findViewById(R.id.itemMoreButton);
+        if (moreButton != null) {
+            moreButton.setVisibility(View.VISIBLE);
+            moreButton.setOnClickListener(view -> {
+                if (itemBuilder.getOnStreamSelectedListener() != null) {
+                    itemBuilder.getOnStreamSelectedListener().held(item);
+                }
+            });
+        }
     }
 
     private void disableLongClick() {
         itemView.setLongClickable(false);
         itemView.setOnLongClickListener(null);
+        final View moreButton = itemView.findViewById(R.id.itemMoreButton);
+        if (moreButton != null) {
+            moreButton.setVisibility(View.GONE);
+            moreButton.setOnClickListener(null);
+        }
     }
 }
