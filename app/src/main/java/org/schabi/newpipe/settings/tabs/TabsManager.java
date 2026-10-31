@@ -9,11 +9,10 @@ import androidx.preference.PreferenceManager;
 import org.schabi.newpipe.R;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 public final class TabsManager {
-    private static final String SUBS_BEFORE_FEED_KEY = "vita_tabs_subs_before_feed";
+    private static final String VITA_ORDER_KEY = "vita_tabs_order_v2";
 
     private final SharedPreferences sharedPreferences;
     private final String savedTabsKey;
@@ -35,22 +34,27 @@ public final class TabsManager {
         final String savedJson = sharedPreferences.getString(savedTabsKey, null);
         try {
             final List<Tab> tabs = new ArrayList<>(TabsJsonHelper.getTabsFromJson(savedJson));
-            // One-time move of the Subs tab in front of the Feed tab (VitaTube order).
-            if (!sharedPreferences.getBoolean(SUBS_BEFORE_FEED_KEY, false)) {
-                sharedPreferences.edit().putBoolean(SUBS_BEFORE_FEED_KEY, true).apply();
-                int feed = -1;
-                int subs = -1;
-                for (int i = 0; i < tabs.size(); i++) {
-                    if (tabs.get(i).getTabId() == Tab.FeedTab.ID) {
-                        feed = i;
-                    } else if (tabs.get(i).getTabId() == Tab.SubscriptionsTab.ID) {
-                        subs = i;
+            // One-time VitaTube order: Suggested, Feed, Subs, Live, Playlists; any other tabs
+            // keep their relative order after those.
+            if (!sharedPreferences.getBoolean(VITA_ORDER_KEY, false)) {
+                sharedPreferences.edit().putBoolean(VITA_ORDER_KEY, true).apply();
+                final int[] order = {Tab.SuggestedTab.ID, Tab.FeedTab.ID,
+                        Tab.SubscriptionsTab.ID, Tab.DefaultKioskTab.ID, Tab.BookmarksTab.ID};
+                final List<Tab> sorted = new ArrayList<>();
+                for (final int id : order) {
+                    for (final Tab tab : tabs) {
+                        if (tab.getTabId() == id && !sorted.contains(tab)) {
+                            sorted.add(tab);
+                        }
                     }
                 }
-                if (feed >= 0 && subs >= 0 && feed < subs) {
-                    Collections.swap(tabs, feed, subs);
-                    saveTabs(tabs);
+                for (final Tab tab : tabs) {
+                    if (!sorted.contains(tab)) {
+                        sorted.add(tab);
+                    }
                 }
+                saveTabs(sorted);
+                return sorted;
             }
             return tabs;
         } catch (final TabsJsonHelper.InvalidJsonException e) {
