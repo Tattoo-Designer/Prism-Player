@@ -39,6 +39,10 @@
     <string name="sponsor_skip_summary">Skips sponsors, self-promotion, intros and outros in YouTube videos using the SponsorBlock database. Sends the video id to sponsor.ajay.app.</string>
     <string name="sponsor_skipped">Skipped a sponsor segment</string>
     <string name="suggested_queued">Added to queue</string>
+    <string name="suggested_undo">Undo</string>
+    <string name="suggested_refresh">Refresh suggestions</string>
+    <string name="suggested_unhide">Show hidden channels again</string>
+    <string name="suggested_unhidden">Hidden channels are back</string>
     <string name="suggested_hidden">Hiding videos from %s</string>
     <string name="autoplay_short">Autoplay</string>
     <string name="queue_edit">Edit queue</string>

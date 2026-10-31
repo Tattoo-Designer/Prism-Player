@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
@@ -15,6 +16,8 @@ import androidx.annotation.Nullable;
 import androidx.preference.PreferenceManager;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.material.snackbar.Snackbar;
 
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.stream.StreamStatisticsEntry;
@@ -237,9 +240,20 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                     cache = null;
                     items.remove(position);
                     infoListAdapter.notifyItemRemoved(position);
-                    Toast.makeText(requireContext(),
+                    Snackbar.make(itemsList,
                             getString(R.string.suggested_hidden, item.getUploaderName()),
-                            Toast.LENGTH_SHORT).show();
+                            Snackbar.LENGTH_LONG)
+                            .setAction(R.string.suggested_undo, v -> {
+                                final Set<String> restored = new HashSet<>(prefs.getStringSet(
+                                        HIDDEN_CHANNELS_KEY, Collections.emptySet()));
+                                restored.remove(item.getUploaderUrl());
+                                prefs.edit().putStringSet(HIDDEN_CHANNELS_KEY, restored).apply();
+                                cache = null;
+                                final int at = Math.min(position, items.size());
+                                items.add(at, item);
+                                infoListAdapter.notifyItemInserted(at);
+                            })
+                            .show();
                 }
             }
         }).attachToRecyclerView(itemsList);
@@ -256,9 +270,33 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         // Nothing to do - keep the host's title
     }
 
+    private static final int MENU_REFRESH = 9101;
+    private static final int MENU_UNHIDE = 9102;
+
     @Override
     public void onCreateOptionsMenu(@NonNull final Menu menu,
                                     @NonNull final MenuInflater inflater) {
-        // Nothing to do - override parent
+        menu.add(Menu.NONE, MENU_REFRESH, Menu.NONE, R.string.suggested_refresh)
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+        menu.add(Menu.NONE, MENU_UNHIDE, Menu.NONE, R.string.suggested_unhide)
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(@NonNull final MenuItem item) {
+        if (item.getItemId() == MENU_REFRESH) {
+            cache = null;
+            reloadContent();
+            return true;
+        } else if (item.getItemId() == MENU_UNHIDE) {
+            PreferenceManager.getDefaultSharedPreferences(requireContext()).edit()
+                    .remove(HIDDEN_CHANNELS_KEY).apply();
+            cache = null;
+            Toast.makeText(requireContext(), R.string.suggested_unhidden,
+                    Toast.LENGTH_SHORT).show();
+            reloadContent();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
     }
 }
