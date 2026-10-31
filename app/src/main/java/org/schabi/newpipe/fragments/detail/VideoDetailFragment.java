@@ -160,6 +160,7 @@ public final class VideoDetailFragment
     private static final String RELATED_TAB_TAG = "NEXT VIDEO";
     private static final String DESCRIPTION_TAB_TAG = "DESCRIPTION TAB";
     private static final String EMPTY_TAB_TAG = "EMPTY TAB";
+    private static final String QUEUE_TAB_TAG = "QUEUE";
 
     // tabs
     private boolean showComments;
@@ -322,7 +323,7 @@ public final class VideoDetailFragment
         showRelatedItems = prefs.getBoolean(getString(R.string.show_next_video_key), true);
         showDescription = prefs.getBoolean(getString(R.string.show_description_key), true);
         selectedTabTag = prefs.getString(
-                getString(R.string.stream_info_selected_tab_key), COMMENTS_TAB_TAG);
+                getString(R.string.stream_info_selected_tab_key), RELATED_TAB_TAG);
         prefs.registerOnSharedPreferenceChangeListener(preferenceChangeListener);
 
         setupBroadcastReceiver();
@@ -898,18 +899,22 @@ public final class VideoDetailFragment
         tabIcons.clear();
         tabContentDescriptions.clear();
 
-        if (shouldShowComments()) {
-            pageAdapter.addFragment(
-                    CommentsFragment.getInstance(serviceId, url, title), COMMENTS_TAB_TAG);
-            tabIcons.add(R.drawable.ic_comment);
-            tabContentDescriptions.add(R.string.comments_tab_description);
-        }
-
         if (showRelatedItems && binding.relatedItemsLayout == null) {
             // temp empty fragment. will be updated in handleResult
             pageAdapter.addFragment(EmptyFragment.newInstance(false), RELATED_TAB_TAG);
             tabIcons.add(R.drawable.ic_art_track);
             tabContentDescriptions.add(R.string.related_items_tab_description);
+        }
+
+        pageAdapter.addFragment(new QueueTabFragment(), QUEUE_TAB_TAG);
+        tabIcons.add(R.drawable.ic_playlist_play);
+        tabContentDescriptions.add(R.string.queue_tab_description);
+
+        if (shouldShowComments()) {
+            pageAdapter.addFragment(
+                    CommentsFragment.getInstance(serviceId, url, title), COMMENTS_TAB_TAG);
+            tabIcons.add(R.drawable.ic_comment);
+            tabContentDescriptions.add(R.string.comments_tab_description);
         }
 
         if (showDescription) {
@@ -985,6 +990,32 @@ public final class VideoDetailFragment
         }
     }
 
+    /**
+     * The queue the Queue tab shows: the player's own queue when it is running, otherwise the
+     * queue prepared for this page.
+     *
+     * @return the queue to show, or null when there is none yet
+     */
+    @Nullable
+    public PlayQueue getQueueForTab() {
+        return isPlayerAvailable() && player.getPlayQueue() != null
+                ? player.getPlayQueue() : playQueue;
+    }
+
+    private void setupTabAutoplaySwitch() {
+        final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+        final String key = getString(R.string.auto_queue_key);
+        binding.tabAutoplaySwitch.setOnCheckedChangeListener(null);
+        binding.tabAutoplaySwitch.setChecked(prefs.getBoolean(key, false));
+        binding.tabAutoplaySwitch.setOnCheckedChangeListener((button, checked) ->
+                prefs.edit().putBoolean(key, checked).apply());
+    }
+
+    private void syncTabAutoplayContainer() {
+        binding.tabAutoplayContainer.setVisibility(binding.tabLayout.getVisibility());
+        binding.tabAutoplayContainer.setTranslationY(binding.tabLayout.getTranslationY());
+    }
+
     public void updateTabLayoutVisibility() {
 
         if (binding == null) {
@@ -992,9 +1023,11 @@ public final class VideoDetailFragment
             return;
         }
 
+        setupTabAutoplaySwitch();
         if (pageAdapter.getCount() < 2 || binding.viewPager.getVisibility() != View.VISIBLE) {
             // hide tab layout if there is only one tab or if the view pager is also hidden
             binding.tabLayout.setVisibility(View.GONE);
+            syncTabAutoplayContainer();
         } else {
             // call `post()` to be sure `viewPager.getHitRect()`
             // is up to date and not being currently recomputed
@@ -1019,6 +1052,7 @@ public final class VideoDetailFragment
                         // view pager is not visible enough
                         binding.tabLayout.setVisibility(View.GONE);
                     }
+                    syncTabAutoplayContainer();
                 }
             });
         }

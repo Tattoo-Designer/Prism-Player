@@ -23,6 +23,7 @@ import com.xwray.groupie.GroupAdapter
 import com.xwray.groupie.Section
 import com.xwray.groupie.viewbinding.GroupieViewHolder
 import io.reactivex.rxjava3.disposables.CompositeDisposable
+import org.schabi.newpipe.NewPipeDatabase
 import org.schabi.newpipe.R
 import org.schabi.newpipe.database.feed.model.FeedGroupEntity.Companion.GROUP_ALL_ID
 import org.schabi.newpipe.databinding.DialogTitleBinding
@@ -91,6 +92,23 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
         return inflater.inflate(R.layout.fragment_subscription, container, false)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Mark channels that have new, unwatched videos in the feed (last 7 days).
+        val appContext = requireContext().applicationContext
+        Thread {
+            val urls = runCatching {
+                NewPipeDatabase.getInstance(appContext).feedDAO()
+                    .getUploadersWithUnwatched(java.time.OffsetDateTime.now().minusDays(7))
+                    .toSet()
+            }.getOrDefault(emptySet())
+            if (urls != ChannelItem.newUploaderUrls) {
+                ChannelItem.newUploaderUrls = urls
+                activity?.runOnUiThread { groupAdapter.notifyDataSetChanged() }
+            }
+        }.start()
     }
 
     override fun onPause() {
@@ -198,6 +216,15 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
         }
         binding.itemsList.adapter = groupAdapter
         binding.itemsList.itemAnimator = null
+
+        // Pull down to check all subscriptions for new videos; the Feed tab shows the result.
+        binding.subscriptionSwipe.setOnRefreshListener {
+            activity?.startService(
+                android.content.Intent(requireContext(), org.schabi.newpipe.local.feed.service.FeedLoadService::class.java)
+                    .putExtra(org.schabi.newpipe.local.feed.service.FeedLoadService.EXTRA_GROUP_ID, GROUP_ALL_ID)
+            )
+            binding.subscriptionSwipe.postDelayed({ _binding?.subscriptionSwipe?.isRefreshing = false }, 1200)
+        }
 
         viewModel = ViewModelProvider(this)[SubscriptionViewModel::class.java]
         viewModel.stateLiveData.observe(viewLifecycleOwner) { it?.let(this::handleResult) }

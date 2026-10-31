@@ -1,7 +1,11 @@
 package org.schabi.newpipe.info_list.holder;
 
+import android.graphics.Outline;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
+import android.view.animation.AlphaAnimation;
+import android.view.animation.Animation;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -17,6 +21,7 @@ import org.schabi.newpipe.local.history.HistoryRecordManager;
 import org.schabi.newpipe.util.DependentPreferenceHelper;
 import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.StreamTypeUtil;
+import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.util.image.CoilHelper;
 import org.schabi.newpipe.views.AnimatedProgressBar;
 
@@ -38,6 +43,39 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
         itemUploaderView = itemView.findViewById(R.id.itemUploaderView);
         itemDurationView = itemView.findViewById(R.id.itemDurationView);
         itemProgressView = itemView.findViewById(R.id.itemProgressView);
+
+        // Rounded thumbnails to match the glass look.
+        final float radius = 10 * itemView.getResources().getDisplayMetrics().density;
+        itemThumbnailView.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(final View view, final Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        });
+        itemThumbnailView.setClipToOutline(true);
+
+        // Frosted glass row with a soft highlight and a bright edge.
+        if (ThemeHelper.isVitaPaletteActive(itemBuilder.getContext())) {
+            itemView.setBackgroundResource(R.drawable.vita_glass_row);
+            final ViewGroup.LayoutParams params = itemView.getLayoutParams();
+            if (params instanceof ViewGroup.MarginLayoutParams) {
+                final float density = itemView.getResources().getDisplayMetrics().density;
+                final int side = (int) (8 * density);
+                final int vertical = (int) (4 * density);
+                ((ViewGroup.MarginLayoutParams) params).setMargins(side, vertical, side, vertical);
+            }
+        }
+    }
+
+    private void setLiveBadgePulse(final boolean pulse) {
+        itemDurationView.clearAnimation();
+        if (pulse) {
+            final AlphaAnimation animation = new AlphaAnimation(1f, 0.45f);
+            animation.setDuration(900);
+            animation.setRepeatMode(Animation.REVERSE);
+            animation.setRepeatCount(Animation.INFINITE);
+            itemDurationView.startAnimation(animation);
+        }
     }
 
     public StreamMiniInfoItemHolder(final InfoItemBuilder infoItemBuilder, final ViewGroup parent) {
@@ -52,6 +90,7 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
         }
         final StreamInfoItem item = (StreamInfoItem) infoItem;
 
+        setLiveBadgePulse(false);
         itemVideoTitleView.setText(item.getName());
         itemUploaderView.setText(item.getUploaderName());
 
@@ -81,6 +120,7 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
                     R.color.live_duration_background_color));
             itemDurationView.setVisibility(View.VISIBLE);
             itemProgressView.setVisibility(View.GONE);
+            setLiveBadgePulse(true);
         } else {
             itemDurationView.setVisibility(View.GONE);
             itemProgressView.setVisibility(View.GONE);

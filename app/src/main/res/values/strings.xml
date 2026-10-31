@@ -33,6 +33,14 @@
     <string name="subscription_change_failed">Could not change subscription</string>
     <string name="subscription_update_failed">Could not update subscription</string>
     <string name="show_info">Show info</string>
+    <string name="tab_suggested">Suggested</string>
+    <string name="suggested_queued">Added to queue</string>
+    <string name="suggested_hidden">Hiding videos from %s</string>
+    <string name="autoplay_short">Autoplay</string>
+    <string name="queue_edit">Edit queue</string>
+    <string name="queue_empty">Queue is empty</string>
+    <string name="queue_count">Queue: %d videos</string>
+    <string name="queue_tab_description">Queue</string>
     <string name="tab_subscriptions">Subscriptions</string>
     <string name="tab_bookmarks">Bookmarked Playlists</string>
     <string name="tab_bookmarks_short">Playlists</string>

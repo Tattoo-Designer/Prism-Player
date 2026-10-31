@@ -1,6 +1,7 @@
 package org.schabi.newpipe.local.subscription.item
 
 import android.content.Context
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import com.xwray.groupie.GroupieViewHolder
@@ -9,6 +10,7 @@ import org.schabi.newpipe.R
 import org.schabi.newpipe.extractor.channel.ChannelInfoItem
 import org.schabi.newpipe.util.Localization
 import org.schabi.newpipe.util.OnClickGesture
+import org.schabi.newpipe.util.ThemeHelper
 import org.schabi.newpipe.util.image.CoilHelper
 
 class ChannelItem(
@@ -34,12 +36,25 @@ class ChannelItem(
         val itemThumbnailView = viewHolder.root.findViewById<ImageView>(R.id.itemThumbnailView)
 
         itemTitleView.text = infoItem.name
-        itemAdditionalDetails.text = getDetailLine(viewHolder.root.context)
+        val details = getDetailLine(viewHolder.root.context)
+        itemAdditionalDetails.text = if (infoItem.url in newUploaderUrls) "● New · $details" else details
         if (itemVersion == ItemVersion.NORMAL) {
             itemChannelDescriptionView.text = infoItem.description
         }
 
         CoilHelper.loadAvatar(itemThumbnailView, infoItem.thumbnails)
+
+        // Frosted glass rows when a Vita palette is active.
+        if (itemVersion != ItemVersion.GRID && ThemeHelper.isVitaPaletteActive(viewHolder.root.context)) {
+            val density = viewHolder.root.resources.displayMetrics.density
+            viewHolder.root.setBackgroundResource(R.drawable.vita_glass_row)
+            (viewHolder.root.layoutParams as? ViewGroup.MarginLayoutParams)?.setMargins(
+                (8 * density).toInt(),
+                (3 * density).toInt(),
+                (8 * density).toInt(),
+                (3 * density).toInt()
+            )
+        }
 
         gesturesListener?.run {
             viewHolder.root.setOnClickListener { selected(infoItem) }
@@ -66,5 +81,11 @@ class ChannelItem(
 
     override fun getSpanSize(spanCount: Int, position: Int): Int {
         return if (itemVersion == ItemVersion.GRID) 1 else spanCount
+    }
+
+    companion object {
+        /** Channels with feed videos you have not watched yet, refreshed by the subscriptions screen. */
+        @Volatile
+        var newUploaderUrls: Set<String> = emptySet()
     }
 }

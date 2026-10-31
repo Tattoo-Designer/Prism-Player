@@ -73,6 +73,46 @@ public final class ThemeHelper {
      */
     public static void setTheme(final Context context, final int serviceId) {
         context.setTheme(getThemeForService(context, serviceId));
+        applyVitaPalette(context);
+    }
+
+    /**
+     * Whether a Vita glass palette is in use (dark or black theme and not set to Original).
+     *
+     * @param context context to get the preferences
+     * @return true when the Vita glass look is applied
+     */
+    public static boolean isVitaPaletteActive(final Context context) {
+        return !isLightThemeSelected(context)
+                && !"off".equals(PreferenceManager.getDefaultSharedPreferences(context)
+                .getString(context.getString(R.string.vita_palette_key),
+                        context.getString(R.string.vita_palette_default)));
+    }
+
+    /**
+     * Layers the chosen Vita glass palette (gradient window, glass cards) on top of the
+     * current dark or black theme. Does nothing for the light theme or when set to Original.
+     *
+     * @param context the context whose theme was just set
+     */
+    public static void applyVitaPalette(final Context context) {
+        if (!isVitaPaletteActive(context)) {
+            return;
+        }
+        final String palette = PreferenceManager.getDefaultSharedPreferences(context)
+                .getString(context.getString(R.string.vita_palette_key),
+                        context.getString(R.string.vita_palette_default));
+        final int overlay = switch (palette) {
+            case "blue" -> R.style.VitaOverlay_Blue;
+            case "mid" -> R.style.VitaOverlay_Midnight;
+            case "sun" -> R.style.VitaOverlay_Sunset;
+            case "forest" -> R.style.VitaOverlay_Forest;
+            case "violet" -> R.style.VitaOverlay_Violet;
+            default -> 0;
+        };
+        if (overlay != 0) {
+            context.getTheme().applyStyle(overlay, true);
+        }
     }
 
     /**

@@ -209,6 +209,13 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             if (tabToSet != null) {
                 final Tab tab = tabsList.get(i);
                 tabToSet.setIcon(tab.getTabIconRes(requireContext()));
+                final String name = switch (tab.getTabId()) {
+                    case Tab.FeedTab.ID -> "Feed";
+                    case Tab.SubscriptionsTab.ID -> "Subs";
+                    case Tab.BookmarksTab.ID -> "Playlists";
+                    default -> tab.getTabName(requireContext());
+                };
+                tabToSet.setText(name.length() > 11 ? name.substring(0, 10) + "…" : name);
                 tabToSet.setContentDescription(tab.getTabName(requireContext()));
             }
         }

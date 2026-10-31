@@ -590,11 +590,33 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|center"
+            android:layout_marginEnd="96dp"
             app:elevation="16dp"
             app:tabBackground="?attr/windowBackground"
             app:tabGravity="fill"
             app:tabIconTint="?attr/colorAccent"
             app:tabIndicatorGravity="top" />
+
+        <LinearLayout
+            android:id="@+id/tab_autoplay_container"
+            android:layout_width="96dp"
+            android:layout_height="48dp"
+            android:layout_gravity="bottom|end"
+            android:background="?attr/windowBackground"
+            android:elevation="16dp"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/tab_autoplay_switch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:scaleX="0.75"
+                android:scaleY="0.75"
+                android:text="@string/autoplay_short"
+                android:textSize="11sp" />
+        </LinearLayout>
 
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 

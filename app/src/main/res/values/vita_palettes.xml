@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Vita glass palettes: a gradient window with translucent glass cards. Applied as an overlay
+         on top of the dark and black themes, chosen in Settings > Appearance. -->
+    <string name="vita_palette_key" translatable="false">vita_palette</string>
+    <string name="vita_palette_title" translatable="false">Vita palette</string>
+    <string name="vita_palette_default" translatable="false">blue</string>
+
+    <string-array name="vita_palette_entries" translatable="false">
+        <item>Original</item>
+        <item>Vita Blue</item>
+        <item>Midnight</item>
+        <item>Sunset</item>
+        <item>Forest</item>
+        <item>Violet</item>
+    </string-array>
+    <string-array name="vita_palette_values" translatable="false">
+        <item>off</item>
+        <item>blue</item>
+        <item>mid</item>
+        <item>sun</item>
+        <item>forest</item>
+        <item>violet</item>
+    </string-array>
+
+    <color name="vita_blue_top">#0A2E8C</color>
+    <color name="vita_blue_mid">#1456D8</color>
+    <color name="vita_blue_bottom">#2A7FF0</color>
+    <color name="vita_blue_glass">#66173A7A</color>
+    <color name="vita_blue_accent">#5AD1FF</color>
+
+    <color name="vita_mid_top">#02040B</color>
+    <color name="vita_mid_mid">#0A1226</color>
+    <color name="vita_mid_bottom">#16233F</color>
+    <color name="vita_mid_glass">#99080E1F</color>
+    <color name="vita_mid_accent">#6FB1FF</color>
+
+    <color name="vita_sun_top">#3B0F5C</color>
+    <color name="vita_sun_mid">#B4306A</color>
+    <color name="vita_sun_bottom">#F2994A</color>
+    <color name="vita_sun_glass">#66501240</color>
+    <color name="vita_sun_accent">#FFD27A</color>
+
+    <color name="vita_forest_top">#04281A</color>
+    <color name="vita_forest_mid">#0B6B3A</color>
+    <color name="vita_forest_bottom">#2BB673</color>
+    <color name="vita_forest_glass">#66083D26</color>
+    <color name="vita_forest_accent">#9DFFC8</color>
+
+    <color name="vita_violet_top">#260A63</color>
+    <color name="vita_violet_mid">#5B2BD8</color>
+    <color name="vita_violet_bottom">#9B6BFF</color>
+    <color name="vita_violet_glass">#66341A7A</color>
+    <color name="vita_violet_accent">#D5B8FF</color>
+
+    <color name="vita_bar">#33000000</color>
+    <color name="vita_glass_border">#88FFFFFF</color>
+    <color name="vita_glass_separator">#33FFFFFF</color>
+    <color name="vita_glass_contrast">#33FFFFFF</color>
+
+    <style name="VitaOverlay" />
+
+    <style name="VitaOverlay.Blue">
+        <item name="android:windowBackground">@drawable/vita_bg_blue</item>
+        <item name="windowBackground">@drawable/vita_bg_blue</item>
+        <item name="colorPrimary">@color/vita_bar</item>
+        <item name="colorPrimaryDark">@color/vita_blue_top</item>
+        <item name="colorAccent">@color/vita_blue_accent</item>
+        <item name="card_item_background_color">@color/vita_blue_glass</item>
+        <item name="card_item_contrast_color">@color/vita_glass_contrast</item>
+        <item name="contrast_background_color">@color/vita_glass_contrast</item>
+        <item name="border_color">@color/vita_glass_border</item>
+        <item name="separator_color">@color/vita_glass_separator</item>
+    </style>
+
+    <style name="VitaOverlay.Midnight">
+        <item name="android:windowBackground">@drawable/vita_bg_mid</item>
+        <item name="windowBackground">@drawable/vita_bg_mid</item>
+        <item name="colorPrimary">@color/vita_bar</item>
+        <item name="colorPrimaryDark">@color/vita_mid_top</item>
+        <item name="colorAccent">@color/vita_mid_accent</item>
+        <item name="card_item_background_color">@color/vita_mid_glass</item>
+        <item name="card_item_contrast_color">@color/vita_glass_contrast</item>
+        <item name="contrast_background_color">@color/vita_glass_contrast</item>
+        <item name="border_color">@color/vita_glass_border</item>
+        <item name="separator_color">@color/vita_glass_separator</item>
+    </style>
+
+    <style name="VitaOverlay.Sunset">
+        <item name="android:windowBackground">@drawable/vita_bg_sun</item>
+        <item name="windowBackground">@drawable/vita_bg_sun</item>
+        <item name="colorPrimary">@color/vita_bar</item>
+        <item name="colorPrimaryDark">@color/vita_sun_top</item>
+        <item name="colorAccent">@color/vita_sun_accent</item>
+        <item name="card_item_background_color">@color/vita_sun_glass</item>
+        <item name="card_item_contrast_color">@color/vita_glass_contrast</item>
+        <item name="contrast_background_color">@color/vita_glass_contrast</item>
+        <item name="border_color">@color/vita_glass_border</item>
+        <item name="separator_color">@color/vita_glass_separator</item>
+    </style>
+
+    <style name="VitaOverlay.Forest">
+        <item name="android:windowBackground">@drawable/vita_bg_forest</item>
+        <item name="windowBackground">@drawable/vita_bg_forest</item>
+        <item name="colorPrimary">@color/vita_bar</item>
+        <item name="colorPrimaryDark">@color/vita_forest_top</item>
+        <item name="colorAccent">@color/vita_forest_accent</item>
+        <item name="card_item_background_color">@color/vita_forest_glass</item>
+        <item name="card_item_contrast_color">@color/vita_glass_contrast</item>
+        <item name="contrast_background_color">@color/vita_glass_contrast</item>
+        <item name="border_color">@color/vita_glass_border</item>
+        <item name="separator_color">@color/vita_glass_separator</item>
+    </style>
+
+    <style name="VitaOverlay.Violet">
+        <item name="android:windowBackground">@drawable/vita_bg_violet</item>
+        <item name="windowBackground">@drawable/vita_bg_violet</item>
+        <item name="colorPrimary">@color/vita_bar</item>
+        <item name="colorPrimaryDark">@color/vita_violet_top</item>
+        <item name="colorAccent">@color/vita_violet_accent</item>
+        <item name="card_item_background_color">@color/vita_violet_glass</item>
+        <item name="card_item_contrast_color">@color/vita_glass_contrast</item>
+        <item name="contrast_background_color">@color/vita_glass_contrast</item>
+        <item name="border_color">@color/vita_glass_border</item>
+        <item name="separator_color">@color/vita_glass_separator</item>
+    </style>
+    <style name="VitaTabText" parent="TextAppearance.Design.Tab">
+        <item name="android:textSize">10sp</item>
+        <item name="textAllCaps">false</item>
+    </style>
+</resources>

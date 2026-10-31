@@ -34,6 +34,15 @@ public class AppearanceSettingsFragment extends BasePreferenceFragment {
             return false;
         });
 
+        final String paletteKey = getString(R.string.vita_palette_key);
+        findPreference(paletteKey).setOnPreferenceChangeListener((preference, newValue) -> {
+            defaultPreferences.edit().putString(paletteKey, newValue.toString()).apply();
+            if (getActivity() != null) {
+                ActivityCompat.recreate(getActivity());
+            }
+            return false;
+        });
+
         final String nightThemeKey = getString(R.string.night_theme_key);
         if (startThemeKey.equals(autoDeviceThemeKey)) {
             final String startNightThemeKey = defaultPreferences

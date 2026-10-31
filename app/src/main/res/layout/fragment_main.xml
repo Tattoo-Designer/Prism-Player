@@ -14,6 +14,9 @@
         app:tabRippleColor="@color/white"
         app:tabIconTint="@color/white"
         app:tabIndicatorColor="@color/white"
+        app:tabTextAppearance="@style/VitaTabText"
+        app:tabTextColor="@color/white"
+        app:tabSelectedTextColor="@color/white"
         app:tabGravity="fill"
         app:tabMinWidth="60dp" />
 

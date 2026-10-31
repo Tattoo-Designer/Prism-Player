@@ -4,6 +4,16 @@
     android:title="@string/settings_category_appearance_title">
 
     <ListPreference
+        android:defaultValue="@string/vita_palette_default"
+        android:entries="@array/vita_palette_entries"
+        android:entryValues="@array/vita_palette_values"
+        android:key="@string/vita_palette_key"
+        android:title="@string/vita_palette_title"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false"
+        app:useSimpleSummaryProvider="true" />
+
+    <ListPreference
         android:defaultValue="@string/default_theme_value"
         android:entries="@array/theme_description_list"
         android:entryValues="@array/theme_values_list"

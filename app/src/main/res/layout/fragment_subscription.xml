@@ -4,6 +4,11 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/subscription_swipe"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/items_list"
         android:layout_width="match_parent"
@@ -12,13 +17,15 @@
         android:visibility="gone"
         tools:listitem="@layout/list_channel_item" />
 
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
     <!--ERROR PANEL-->
     <include
         android:id="@+id/error_panel"
         layout="@layout/error_panel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_below="@id/items_list"
+        android:layout_below="@id/subscription_swipe"
         android:layout_centerHorizontal="true"
         android:layout_marginTop="50dp"
         android:visibility="gone"
@@ -29,7 +36,7 @@
         layout="@layout/list_empty_view"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_below="@id/items_list"
+        android:layout_below="@id/subscription_swipe"
         android:layout_centerInParent="true"
         android:layout_marginTop="50dp"
         android:visibility="gone"

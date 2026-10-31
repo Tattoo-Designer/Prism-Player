@@ -1,0 +1,264 @@
+package org.schabi.newpipe.fragments.list.suggested;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.preference.PreferenceManager;
+import androidx.recyclerview.widget.ItemTouchHelper;
+import androidx.recyclerview.widget.RecyclerView;
+
+import org.schabi.newpipe.R;
+import org.schabi.newpipe.database.stream.StreamStatisticsEntry;
+import org.schabi.newpipe.error.UserAction;
+import org.schabi.newpipe.extractor.InfoItem;
+import org.schabi.newpipe.extractor.ListExtractor;
+import org.schabi.newpipe.extractor.ServiceList;
+import org.schabi.newpipe.extractor.StreamingService;
+import org.schabi.newpipe.extractor.kiosk.KioskInfo;
+import org.schabi.newpipe.extractor.stream.StreamInfo;
+import org.schabi.newpipe.extractor.stream.StreamInfoItem;
+import org.schabi.newpipe.fragments.list.BaseListInfoFragment;
+import org.schabi.newpipe.info_list.ItemViewMode;
+import org.schabi.newpipe.local.history.HistoryRecordManager;
+import org.schabi.newpipe.player.playqueue.SinglePlayQueue;
+import org.schabi.newpipe.util.ExtractorHelper;
+import org.schabi.newpipe.util.NavigationHelper;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import io.reactivex.rxjava3.core.Single;
+import io.reactivex.rxjava3.schedulers.Schedulers;
+
+/**
+ * Home tab with videos suggested from the watch history: the related videos of the most
+ * recently watched streams, merged, without anything already watched. Falls back to the
+ * default trending page when there is no history yet. Everything stays on the device.
+ */
+public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedInfo> {
+    private static final int HISTORY_SOURCES = 10;
+    private static final int MAX_ITEMS = 80;
+    private static final int MAX_RESUME = 5;
+    private static final String HIDDEN_CHANNELS_KEY = "vita_suggested_hidden_channels";
+    private static final long CACHE_MILLIS = 10 * 60 * 1000L;
+
+    private static volatile SuggestedInfo cache;
+    private static volatile long cacheTime;
+
+    public SuggestedFragment() {
+        super(UserAction.REQUESTED_STREAM);
+    }
+
+    public static SuggestedFragment getInstance() {
+        final SuggestedFragment instance = new SuggestedFragment();
+        instance.setInitialData(0, "suggested", "Suggested");
+        return instance;
+    }
+
+    @Override
+    public View onCreateView(@NonNull final LayoutInflater inflater,
+                             @Nullable final ViewGroup container,
+                             @Nullable final Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.fragment_related_items, container, false);
+    }
+
+    @Override
+    protected Single<SuggestedInfo> loadResult(final boolean forceLoad) {
+        final Context context = requireContext().getApplicationContext();
+        return Single.fromCallable(() -> {
+            // Reopening the tab within a few minutes reuses the last result; pull to refresh
+            // or a restart builds a fresh one.
+            final SuggestedInfo cached = cache;
+            if (!forceLoad && cached != null
+                    && System.currentTimeMillis() - cacheTime < CACHE_MILLIS) {
+                return cached;
+            }
+            final SuggestedInfo fresh = buildSuggestions(context);
+            if (!fresh.getRelatedItems().isEmpty()) {
+                cache = fresh;
+                cacheTime = System.currentTimeMillis();
+            }
+            return fresh;
+        }).subscribeOn(Schedulers.io());
+    }
+
+    private static SuggestedInfo buildSuggestions(final Context context) {
+        final List<StreamStatisticsEntry> history = new ArrayList<>(
+                new HistoryRecordManager(context).getStreamStatistics().firstOrError()
+                        .blockingGet());
+        history.sort((a, b) -> b.getLatestAccessDate().compareTo(a.getLatestAccessDate()));
+
+        final Set<String> watched = new HashSet<>();
+        for (final StreamStatisticsEntry entry : history) {
+            watched.add(entry.getStreamEntity().getUrl());
+        }
+        final Set<String> hiddenChannels = new HashSet<>(PreferenceManager
+                .getDefaultSharedPreferences(context)
+                .getStringSet(HIDDEN_CHANNELS_KEY, Collections.emptySet()));
+
+        // Videos that were left part-way go first, so they are easy to pick up again.
+        final List<InfoItem> resume = new ArrayList<>();
+        for (final StreamStatisticsEntry entry : history) {
+            if (resume.size() >= MAX_RESUME) {
+                break;
+            }
+            final long duration = entry.getStreamEntity().getDuration();
+            final long progress = entry.getProgressMillis() / 1000;
+            if (duration > 60 && progress > 30 && progress < duration * 95 / 100) {
+                resume.add(entry.toStreamInfoItem());
+            }
+        }
+
+        final List<List<InfoItem>> sources = new ArrayList<>();
+        int serviceId = ServiceList.YouTube.getServiceId();
+        // Fetch the related videos of the recent history in parallel.
+        final int count = Math.min(HISTORY_SOURCES, history.size());
+        final ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, count));
+        final List<Future<StreamInfo>> futures = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            final StreamStatisticsEntry entry = history.get(i);
+            futures.add(pool.submit(() -> ExtractorHelper.getStreamInfo(
+                    entry.getStreamEntity().getServiceId(),
+                    entry.getStreamEntity().getUrl(), false).blockingGet()));
+        }
+        for (final Future<StreamInfo> future : futures) {
+            try {
+                final StreamInfo info = future.get(25, TimeUnit.SECONDS);
+                serviceId = info.getServiceId();
+                sources.add(new ArrayList<>(info.getRelatedItems()));
+            } catch (final Exception ignored) {
+                // Skip a source that fails to load; the others still produce suggestions.
+            }
+        }
+        pool.shutdownNow();
+
+        final List<InfoItem> merged = new ArrayList<>();
+        final Set<String> seen = new HashSet<>();
+        for (int round = 0; merged.size() < MAX_ITEMS; round++) {
+            boolean any = false;
+            for (final List<InfoItem> source : sources) {
+                if (round >= source.size()) {
+                    continue;
+                }
+                any = true;
+                final InfoItem item = source.get(round);
+                if (item instanceof StreamInfoItem && !watched.contains(item.getUrl())
+                        && !hiddenChannels.contains(
+                                ((StreamInfoItem) item).getUploaderUrl())
+                        && seen.add(item.getUrl())) {
+                    merged.add(item);
+                }
+            }
+            if (!any) {
+                break;
+            }
+        }
+
+        if (merged.isEmpty()) {
+            try {
+                final StreamingService service = ServiceList.YouTube;
+                final KioskInfo trending = KioskInfo.getInfo(service,
+                        service.getKioskList().getDefaultKioskExtractor().getUrl());
+                serviceId = service.getServiceId();
+                merged.addAll(trending.getRelatedItems());
+            } catch (final Exception ignored) {
+                // Nothing to show; the empty state is displayed.
+            }
+        }
+        // Livestreams go to the back; the order within each group is kept.
+        final List<InfoItem> ordered = new ArrayList<>(resume);
+        final List<InfoItem> live = new ArrayList<>();
+        for (final InfoItem item : merged) {
+            final boolean isLive = item instanceof StreamInfoItem
+                    && ((StreamInfoItem) item).getStreamType().name().contains("LIVE");
+            (isLive ? live : ordered).add(item);
+        }
+        ordered.addAll(live);
+        return new SuggestedInfo(serviceId, ordered);
+    }
+
+    @Override
+    protected Single<ListExtractor.InfoItemsPage<InfoItem>> loadMoreItemsLogic() {
+        return Single.fromCallable(ListExtractor.InfoItemsPage::emptyPage);
+    }
+
+    @Override
+    protected void initViews(final View rootView, final Bundle savedInstanceState) {
+        super.initViews(rootView, savedInstanceState);
+        // Swipe right to add to the queue, swipe left to hide the channel from Suggested.
+        new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(0,
+                ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT) {
+            @Override
+            public boolean onMove(@NonNull final RecyclerView recyclerView,
+                                  @NonNull final RecyclerView.ViewHolder viewHolder,
+                                  @NonNull final RecyclerView.ViewHolder target) {
+                return false;
+            }
+
+            @Override
+            public void onSwiped(@NonNull final RecyclerView.ViewHolder viewHolder,
+                                 final int direction) {
+                final int position = viewHolder.getBindingAdapterPosition();
+                final List<InfoItem> items = infoListAdapter.getItemsList();
+                if (position < 0 || position >= items.size()
+                        || !(items.get(position) instanceof StreamInfoItem)) {
+                    infoListAdapter.notifyDataSetChanged();
+                    return;
+                }
+                final StreamInfoItem item = (StreamInfoItem) items.get(position);
+                if (direction == ItemTouchHelper.RIGHT) {
+                    NavigationHelper.enqueueOnPlayer(requireContext(), new SinglePlayQueue(item));
+                    Toast.makeText(requireContext(), R.string.suggested_queued,
+                            Toast.LENGTH_SHORT).show();
+                    infoListAdapter.notifyItemChanged(position);
+                } else {
+                    final SharedPreferences prefs = PreferenceManager
+                            .getDefaultSharedPreferences(requireContext());
+                    final Set<String> hidden = new HashSet<>(
+                            prefs.getStringSet(HIDDEN_CHANNELS_KEY, Collections.emptySet()));
+                    hidden.add(item.getUploaderUrl());
+                    prefs.edit().putStringSet(HIDDEN_CHANNELS_KEY, hidden).apply();
+                    cache = null;
+                    items.remove(position);
+                    infoListAdapter.notifyItemRemoved(position);
+                    Toast.makeText(requireContext(),
+                            getString(R.string.suggested_hidden, item.getUploaderName()),
+                            Toast.LENGTH_SHORT).show();
+                }
+            }
+        }).attachToRecyclerView(itemsList);
+    }
+
+    @Override
+    protected ItemViewMode getItemViewMode() {
+        // Big full-width cards suit a browsing feed.
+        return ItemViewMode.CARD;
+    }
+
+    @Override
+    public void setTitle(final String title) {
+        // Nothing to do - keep the host's title
+    }
+
+    @Override
+    public void onCreateOptionsMenu(@NonNull final Menu menu,
+                                    @NonNull final MenuInflater inflater) {
+        // Nothing to do - override parent
+    }
+}

@@ -26,6 +26,20 @@ abstract class FeedDAO {
     abstract fun deleteAll(): Int
 
     /**
+     * Uploaders of feed streams uploaded after [since] that were never played; used to mark
+     * channels with new videos. Blocking: call off the main thread.
+     */
+    @Query(
+        """
+        SELECT DISTINCT s.uploader_url FROM streams s
+        INNER JOIN feed f ON f.stream_id = s.uid
+        WHERE s.upload_date > :since
+        AND s.uid NOT IN (SELECT stream_id FROM stream_history)
+        """
+    )
+    abstract fun getUploadersWithUnwatched(since: OffsetDateTime): List<String>
+
+    /**
      * @param groupId          the group id to get feed streams of; use
      *                         [FeedGroupEntity.GROUP_ALL_ID] to not filter by group
      * @param includePlayed    if false, only return all of the live, never-played or non-finished
