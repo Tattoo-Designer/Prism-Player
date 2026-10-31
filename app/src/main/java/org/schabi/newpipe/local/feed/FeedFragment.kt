@@ -132,14 +132,76 @@ class FeedFragment : BaseStateFragment<FeedState>() {
         return inflater.inflate(R.layout.fragment_feed, container, false)
     }
 
+    /** Observes the view model of the current channel group; each group gets its own one. */
+    private fun bindViewModelForGroup() {
+        if (this::viewModel.isInitialized) {
+            viewModel.stateLiveData.removeObservers(viewLifecycleOwner)
+        }
+        val factory = FeedViewModel.getFactory(requireContext(), groupId)
+        viewModel = ViewModelProvider(this, factory)["feed_group_$groupId", FeedViewModel::class.java]
+        viewModel.stateLiveData.observe(viewLifecycleOwner) { it?.let(::handleResult) }
+    }
+
+    /** A row of chips above the feed: All plus one chip per channel group. */
+    private fun setupGroupChips() {
+        val density = resources.displayMetrics.density
+        disposables.add(
+            FeedDatabaseManager(requireContext()).groups()
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe({ groups ->
+                    val row = _feedBinding?.feedChips ?: return@subscribe
+                    row.removeAllViews()
+                    val entries = listOf(FeedGroupEntity.GROUP_ALL_ID to getString(R.string.all)) +
+                        groups.map { it.uid to it.name }
+                    entries.forEach { (id, name) ->
+                        val chip = android.widget.TextView(requireContext()).apply {
+                            text = name
+                            textSize = 13f
+                            setTextColor(android.graphics.Color.WHITE)
+                            setPadding((14 * density).toInt(), (6 * density).toInt(), (14 * density).toInt(), (6 * density).toInt())
+                            layoutParams = android.widget.LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply { marginEnd = (6 * density).toInt() }
+                            tag = id
+                            setOnClickListener {
+                                if (groupId != id) {
+                                    groupId = id
+                                    listState = null
+                                    bindViewModelForGroup()
+                                    styleGroupChips(row)
+                                }
+                            }
+                        }
+                        row.addView(chip)
+                    }
+                    styleGroupChips(row)
+                    // With no groups there is nothing to choose between.
+                    _feedBinding?.feedChipsScroll?.visibility = if (groups.isEmpty()) View.GONE else View.VISIBLE
+                }, { })
+        )
+    }
+
+    private fun styleGroupChips(row: android.widget.LinearLayout) {
+        val density = resources.displayMetrics.density
+        for (i in 0 until row.childCount) {
+            val chip = row.getChildAt(i)
+            chip.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 100 * density
+                setColor(if (chip.tag == groupId) 0x55FFFFFF else 0x1AFFFFFF)
+                setStroke(density.toInt(), 0x88FFFFFF.toInt())
+            }
+        }
+    }
+
     override fun onViewCreated(rootView: View, savedInstanceState: Bundle?) {
         // super.onViewCreated() calls initListeners() which require the binding to be initialized
         _feedBinding = FragmentFeedBinding.bind(rootView)
         super.onViewCreated(rootView, savedInstanceState)
 
-        val factory = FeedViewModel.getFactory(requireContext(), groupId)
-        viewModel = ViewModelProvider(this, factory)[FeedViewModel::class.java]
-        viewModel.stateLiveData.observe(viewLifecycleOwner) { it?.let(::handleResult) }
+        bindViewModelForGroup()
+        setupGroupChips()
 
         groupAdapter = GroupieAdapter().apply {
             setOnItemClickListener(listenerStreamItem)

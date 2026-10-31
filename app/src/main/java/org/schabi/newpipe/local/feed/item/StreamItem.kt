@@ -3,6 +3,7 @@ package org.schabi.newpipe.local.feed.item
 import android.content.Context
 import android.text.TextUtils
 import android.view.View
+import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.preference.PreferenceManager
 import com.xwray.groupie.viewbinding.BindableItem
@@ -21,6 +22,7 @@ import org.schabi.newpipe.extractor.stream.StreamType.POST_LIVE_STREAM
 import org.schabi.newpipe.extractor.stream.StreamType.VIDEO_STREAM
 import org.schabi.newpipe.util.Localization
 import org.schabi.newpipe.util.StreamTypeUtil
+import org.schabi.newpipe.util.ThemeHelper
 import org.schabi.newpipe.util.image.CoilHelper
 
 data class StreamItem(
@@ -66,6 +68,17 @@ data class StreamItem(
     }
 
     override fun bind(viewBinding: ListStreamItemBinding, position: Int) {
+        // Frosted glass rows when a Vita palette is active.
+        if (ThemeHelper.isVitaPaletteActive(viewBinding.root.context)) {
+            val density = viewBinding.root.resources.displayMetrics.density
+            viewBinding.root.setBackgroundResource(R.drawable.vita_glass_row)
+            (viewBinding.root.layoutParams as? ViewGroup.MarginLayoutParams)?.setMargins(
+                (8 * density).toInt(),
+                (4 * density).toInt(),
+                (8 * density).toInt(),
+                (4 * density).toInt()
+            )
+        }
         viewBinding.itemVideoTitleView.text = stream.title
         viewBinding.itemUploaderView.text = stream.uploader
 
