@@ -255,6 +255,7 @@ public final class Player implements PlaybackListener, Listener {
 
     @NonNull
     private final SerialDisposable progressUpdateDisposable = new SerialDisposable();
+    private SponsorSkipper sponsorSkipper;
     @NonNull
     private final CompositeDisposable databaseUpdateDisposable = new CompositeDisposable();
     @NonNull
@@ -1008,6 +1009,9 @@ public final class Player implements PlaybackListener, Listener {
                                   final int duration,
                                   final int bufferPercent) {
         if (isPrepared) {
+            if (sponsorSkipper != null) {
+                sponsorSkipper.onProgress(currentProgress, this);
+            }
             UIs.call(ui -> ui.onUpdateProgress(currentProgress, duration, bufferPercent));
             notifyProgressUpdateToListeners(currentProgress, duration, bufferPercent);
         }
@@ -1922,6 +1926,11 @@ public final class Player implements PlaybackListener, Listener {
         }
 
         maybeAutoQueueNextStream(info);
+
+        if (sponsorSkipper == null) {
+            sponsorSkipper = new SponsorSkipper(context);
+        }
+        sponsorSkipper.onMetadata(info);
 
         loadCurrentThumbnail(info.getThumbnails());
         registerStreamViewed();

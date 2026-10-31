@@ -34,6 +34,10 @@
     <string name="subscription_update_failed">Could not update subscription</string>
     <string name="show_info">Show info</string>
     <string name="tab_suggested">Suggested</string>
+    <string name="sponsor_skip_key" translatable="false">vita_sponsor_skip</string>
+    <string name="sponsor_skip_title">Skip sponsor segments</string>
+    <string name="sponsor_skip_summary">Skips sponsors, self-promotion, intros and outros in YouTube videos using the SponsorBlock database. Sends the video id to sponsor.ajay.app.</string>
+    <string name="sponsor_skipped">Skipped a sponsor segment</string>
     <string name="suggested_queued">Added to queue</string>
     <string name="suggested_hidden">Hiding videos from %s</string>
     <string name="autoplay_short">Autoplay</string>
