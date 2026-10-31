@@ -104,7 +104,8 @@ public class QueueTabFragment extends Fragment {
         if (current != queue || queueEvents == null) {
             disposeEvents();
             queue = current;
-            if (queue != null && !queue.isDisposed()) {
+            // The event stream only exists once the queue has been initialised by the player.
+            if (queue != null && !queue.isDisposed() && queue.getBroadcastReceiver() != null) {
                 queueEvents = queue.getBroadcastReceiver()
                         .observeOn(AndroidSchedulers.mainThread())
                         .subscribe(event -> refresh(), error -> { });

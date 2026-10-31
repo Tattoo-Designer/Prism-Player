@@ -530,6 +530,11 @@ public final class VideoDetailFragment
         binding.overlayCloseButton.setOnClickListener(v -> bottomSheetBehavior
                 .setState(BottomSheetBehavior.STATE_HIDDEN));
         binding.overlayPlayQueueButton.setOnClickListener(v -> openPlayQueue(requireContext()));
+        if (ThemeHelper.isVitaPaletteActive(requireContext())) {
+            // Frosted glass mini-player bar.
+            binding.overlayLayout.setBackgroundResource(R.drawable.vita_miniplayer_bg);
+            binding.overlayLayout.setAlpha(1f);
+        }
         binding.overlayPlayPauseButton.setOnClickListener(v -> {
             if (playerIsNotStopped()) {
                 player.playPause();
