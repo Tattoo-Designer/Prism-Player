@@ -2526,7 +2526,6 @@ public final class VideoDetailFragment
         // While only the player bar shows, nothing solid may sit behind it, so the feed shows
         // through the bar like it does through the tab bar.
         binding.getRoot().setBackground(cap ? null : sceneBackground);
-        binding.getRoot().getChildAt(0).setVisibility(cap ? View.INVISIBLE : View.VISIBLE);
     }
 
     // Nudges the sheet so the bar's bottom edge meets the top of the tab bar exactly.
