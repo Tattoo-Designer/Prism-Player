@@ -103,6 +103,14 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         root.addView(chipScroller(
                 new String[] {"Everything", "Video", "Music", "Podcasts"},
                 new int[] {TYPE_ALL, TYPE_VIDEO, TYPE_MUSIC, TYPE_PODCAST}, false));
+        final android.widget.TextView heading = new android.widget.TextView(requireContext());
+        heading.setText("Tonight for you");
+        heading.setTextColor(0xFFFFFFFF);
+        heading.setTextSize(18);
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        final float dp = getResources().getDisplayMetrics().density;
+        heading.setPadding((int) (20 * dp), (int) (6 * dp), (int) (20 * dp), (int) (2 * dp));
+        root.addView(heading);
         root.addView(swipeRefresh, new android.widget.LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         return root;
@@ -362,13 +370,16 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         chip.setTextSize(13);
         chip.setTextColor(0xFFFFFFFF);
         chip.setAlpha(selected ? 1f : 0.6f);
-        chip.setBackgroundResource(R.drawable.vita_glass_row);
+        chip.setGravity(android.view.Gravity.CENTER);
+        if (selected) {
+            chip.setBackgroundResource(R.drawable.vita_segment_on);
+        }
         final float d = getResources().getDisplayMetrics().density;
-        chip.setPadding((int) (14 * d), (int) (7 * d), (int) (14 * d), (int) (7 * d));
+        chip.setPadding((int) (6 * d), (int) (8 * d), (int) (6 * d), (int) (8 * d));
         final android.widget.LinearLayout.LayoutParams lp =
                 new android.widget.LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins((int) (4 * d), (int) (4 * d), (int) (4 * d), (int) (4 * d));
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins((int) (2 * d), (int) (2 * d), (int) (2 * d), (int) (2 * d));
         chip.setLayoutParams(lp);
         chip.setOnClickListener(listener);
         return chip;
@@ -392,19 +403,21 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         }
     }
 
-    private android.widget.HorizontalScrollView chipScroller(final String[] labels,
-                                                              final int[] values,
-                                                              final boolean source) {
-        final android.widget.HorizontalScrollView scroller =
-                new android.widget.HorizontalScrollView(requireContext());
-        scroller.setHorizontalScrollBarEnabled(false);
+    private android.widget.LinearLayout chipScroller(final String[] labels,
+                                                     final int[] values,
+                                                     final boolean source) {
+        final float d = getResources().getDisplayMetrics().density;
         final android.widget.LinearLayout row = new android.widget.LinearLayout(requireContext());
         row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        final int pad = (int) (8 * getResources().getDisplayMetrics().density);
-        row.setPadding(pad, 0, pad, 0);
-        scroller.addView(row);
+        row.setBackgroundResource(R.drawable.vita_segment_bg);
+        row.setPadding((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
+        final android.widget.LinearLayout.LayoutParams lp =
+                new android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins((int) (14 * d), (int) (6 * d), (int) (14 * d), (int) (4 * d));
+        row.setLayoutParams(lp);
         fillChipRow(row, labels, values, source);
-        return scroller;
+        return row;
     }
 
     @Override
