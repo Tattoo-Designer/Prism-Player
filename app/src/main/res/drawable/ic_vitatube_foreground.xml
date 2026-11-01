@@ -32,7 +32,7 @@
     </path>
     <!-- Gloss on the upper half -->
     <path
-        android:pathData="M30,28 L78,28 A12,12 0 0 1 80,36 L80,50 C62,56 46,56 28,50 L28,36 A12,12 0 0 1 30,28 Z">
+        android:pathData="M42,29 L66,29 A13,13 0 0 1 79,42 L79,50 C62,55 46,55 29,50 L29,42 A13,13 0 0 1 42,29 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:startX="54"
