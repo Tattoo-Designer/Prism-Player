@@ -2488,6 +2488,58 @@ public final class VideoDetailFragment
         }
     }
 
+    // Height in pixels that the main screen dock needs under the mini player; 0 if none.
+    private int dockSlot() {
+        if (activity == null || !ThemeHelper.isVitaPaletteActive(activity)) {
+            return 0;
+        }
+        final View tabs = activity.findViewById(R.id.main_tab_layout);
+        if (tabs == null || !tabs.isShown() || tabs.getHeight() == 0) {
+            return 0;
+        }
+        final ViewGroup.LayoutParams lp = tabs.getLayoutParams();
+        final int margin = lp instanceof ViewGroup.MarginLayoutParams
+                ? ((ViewGroup.MarginLayoutParams) lp).bottomMargin : 0;
+        return tabs.getHeight() + margin;
+    }
+
+    /**
+     * Sits the collapsed mini player on top of the dock like a cap, and slides it back to the
+     * bottom as the player is pulled up.
+     *
+     * @param slideOffset 0 when collapsed, 1 when expanded
+     */
+    private void placeSheet(final float slideOffset) {
+        final View sheet = activity == null
+                ? null : activity.findViewById(R.id.fragment_player_holder);
+        if (sheet == null) {
+            return;
+        }
+        final int slot = dockSlot();
+        final float open = Math.max(0f, Math.min(1f, slideOffset));
+        sheet.setTranslationY(-slot * (1f - open));
+        final int peek = getResources().getDimensionPixelSize(R.dimen.mini_player_height);
+        if (slot > 0 && open == 0f && bottomSheetBehavior != null
+                && bottomSheetBehavior.getState() == BottomSheetBehavior.STATE_COLLAPSED) {
+            // Only the bar shows, so the dock underneath stays visible.
+            sheet.setClipBounds(new Rect(0, 0, sheet.getWidth(), peek));
+            capSlotHeight = slot;
+        } else {
+            sheet.setClipBounds(null);
+            capSlotHeight = 0;
+        }
+    }
+
+    private static volatile int capSlotHeight;
+
+    /**
+     * Height of the dock that the collapsed mini player currently sits on, or 0.
+     *
+     * @return the height in pixels
+     */
+    public static int getCapSlotHeight() {
+        return capSlotHeight;
+    }
     /**
      * When the mini player exists the view underneath it is not touchable.
      * Bottom padding should be equal to the mini player's height in this case
@@ -2501,7 +2553,7 @@ public final class VideoDetailFragment
         if (showMore) {
             newBottomPadding = 0;
         } else {
-            newBottomPadding = peekHeight;
+            newBottomPadding = ThemeHelper.isVitaPaletteActive(requireContext()) ? 0 : peekHeight;
         }
         if (holder.getPaddingBottom() == newBottomPadding) {
             return;
@@ -2522,6 +2574,8 @@ public final class VideoDetailFragment
         bottomSheetBehavior.setState(lastStableBottomSheetState);
         roundPlayerSheet(
                 lastStableBottomSheetState == BottomSheetBehavior.STATE_EXPANDED ? 0f : 1f);
+        bottomSheetLayout.post(() -> placeSheet(
+                lastStableBottomSheetState == BottomSheetBehavior.STATE_EXPANDED ? 1f : 0f));
         updateBottomSheetState(lastStableBottomSheetState);
 
         final int peekHeight = getResources().getDimensionPixelSize(R.dimen.mini_player_height);
@@ -2540,6 +2594,12 @@ public final class VideoDetailFragment
             @Override
             public void onStateChanged(@NonNull final View bottomSheet, final int newState) {
                 updateBottomSheetState(newState);
+                if (newState == BottomSheetBehavior.STATE_COLLAPSED) {
+                    placeSheet(0f);
+                } else if (newState == BottomSheetBehavior.STATE_EXPANDED
+                        || newState == BottomSheetBehavior.STATE_HIDDEN) {
+                    placeSheet(1f);
+                }
 
                 switch (newState) {
                     case BottomSheetBehavior.STATE_HIDDEN:
@@ -2653,6 +2713,7 @@ public final class VideoDetailFragment
     private void setOverlayLook(final AppBarLayout appBar,
                                 final AppBarLayout.Behavior behavior,
                                 final float slideOffset) {
+        placeSheet(slideOffset);
         // SlideOffset < 0 when mini player is about to close via swipe.
         // Stop animation in this case
         if (behavior == null || slideOffset < 0) {

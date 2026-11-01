@@ -36,6 +36,7 @@ import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
@@ -233,6 +234,39 @@ public class MainActivity extends AppCompatActivity {
         super.onStop();
         sharedPrefEditor.putBoolean(KEY_IS_IN_BACKGROUND, true).apply();
         Log.d(TAG, "App moved to background");
+    }
+
+    private boolean forwardingToDock;
+
+    @Override
+    public boolean dispatchTouchEvent(final MotionEvent ev) {
+        // While the mini player sits on top of the dock, touches on the dock below it must
+        // reach the dock and not the hidden part of the player sheet.
+        final int capHeight = VideoDetailFragment.getCapSlotHeight();
+        final View dock = findViewById(R.id.main_tab_layout);
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            forwardingToDock = false;
+            if (capHeight > 0 && dock != null && dock.isShown()) {
+                final int[] at = new int[2];
+                dock.getLocationOnScreen(at);
+                forwardingToDock = ev.getRawX() >= at[0] && ev.getRawX() <= at[0] + dock.getWidth()
+                        && ev.getRawY() >= at[1] && ev.getRawY() <= at[1] + dock.getHeight();
+            }
+        }
+        if (forwardingToDock && dock != null) {
+            final int[] at = new int[2];
+            dock.getLocationOnScreen(at);
+            final MotionEvent copy = MotionEvent.obtain(ev);
+            copy.setLocation(ev.getRawX() - at[0], ev.getRawY() - at[1]);
+            dock.dispatchTouchEvent(copy);
+            copy.recycle();
+            if (ev.getActionMasked() == MotionEvent.ACTION_UP
+                    || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                forwardingToDock = false;
+            }
+            return true;
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     /** Gives the side drawer the Prism glass look instead of the stock NewPipe one. */
