@@ -232,13 +232,52 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             }
         }
 
+        // Latest videos from the channels you subscribe to: one after every two of the
+        // suggestions based on what you watched.
+        final List<InfoItem> subscriptionItems = new ArrayList<>();
+        try {
+            final List<org.schabi.newpipe.database.stream.StreamWithState> feed =
+                    new org.schabi.newpipe.local.feed.FeedDatabaseManager(context)
+                            .getStreams(org.schabi.newpipe.database.feed.model.FeedGroupEntity
+                                    .GROUP_ALL_ID, false, true, false).blockingGet();
+            for (final org.schabi.newpipe.database.stream.StreamWithState entry : feed) {
+                final InfoItem item = entry.getStream().toStreamInfoItem();
+                if (subscriptionItems.size() < 40 && !watched.contains(item.getUrl())
+                        && !hiddenChannels.contains(((StreamInfoItem) item).getUploaderUrl())
+                        && seen.add(item.getUrl())) {
+                    subscriptionItems.add(item);
+                }
+            }
+        } catch (final Exception ignored) {
+            // No subscriptions or no feed yet; the other suggestions still show.
+        }
+        if (!subscriptionItems.isEmpty()) {
+            final List<InfoItem> withSubs = new ArrayList<>();
+            int subIndex = 0;
+            for (int i = 0; i < merged.size(); i++) {
+                withSubs.add(merged.get(i));
+                if (i % 2 == 1 && subIndex < subscriptionItems.size()) {
+                    withSubs.add(subscriptionItems.get(subIndex++));
+                }
+            }
+            while (subIndex < subscriptionItems.size()) {
+                withSubs.add(subscriptionItems.get(subIndex++));
+            }
+            merged.clear();
+            merged.addAll(withSubs);
+        }
+
         if (merged.isEmpty()) {
             try {
                 final StreamingService service = ServiceList.YouTube;
                 final KioskInfo trending = KioskInfo.getInfo(service,
                         service.getKioskList().getDefaultKioskExtractor().getUrl());
                 serviceId = service.getServiceId();
-                merged.addAll(trending.getRelatedItems());
+                for (final InfoItem item : trending.getRelatedItems()) {
+                    if (!watched.contains(item.getUrl()) && seen.add(item.getUrl())) {
+                        merged.add(item);
+                    }
+                }
             } catch (final Exception ignored) {
                 // Nothing to show; the empty state is displayed.
             }
@@ -286,14 +325,14 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                     && ((StreamInfoItem) item).getStreamType().name().contains("LIVE");
             (isLive ? live : ordered).add(item);
         }
-        // A light sprinkle of the other services: one after every eight YouTube items. The rest
+        // A light sprinkle of the other services: one after every twelve YouTube items. The rest
         // follow at the end, so the Music and Podcasts filters still have their full lists.
         Collections.shuffle(extras);
         final List<InfoItem> mixed = new ArrayList<>();
         int extraIndex = 0;
         for (int i = 0; i < ordered.size(); i++) {
             mixed.add(ordered.get(i));
-            if (i % 8 == 7 && extraIndex < extras.size()) {
+            if (i % 12 == 11 && extraIndex < extras.size()) {
                 mixed.add(extras.get(extraIndex++));
             }
         }
@@ -343,11 +382,12 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     }
 
     private static SuggestedInfo applyFilters(final SuggestedInfo info) {
-        if (sourceFilter < 0 && typeFilter == TYPE_ALL) {
-            return info;
-        }
         final List<InfoItem> kept = new ArrayList<>();
         for (final InfoItem item : info.getRelatedItems()) {
+            // Podcast search results only appear under the Podcasts filter.
+            if (typeFilter != TYPE_PODCAST && PODCAST_URLS.contains(item.getUrl())) {
+                continue;
+            }
             if (sourceFilter >= 0 && item.getServiceId() != sourceFilter) {
                 continue;
             }

@@ -2524,9 +2524,20 @@ public final class VideoDetailFragment
             // Only the bar shows, so the dock underneath stays visible.
             sheet.setClipBounds(new Rect(0, 0, sheet.getWidth(), peek));
             capSlotHeight = slot;
+            // Show the bar as the same rounded pill as the dock under it.
+            final float d = getResources().getDisplayMetrics().density;
+            sheet.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(final View view, final Outline outline) {
+                    outline.setRoundRect((int) (14 * d), (int) (2 * d),
+                            view.getWidth() - (int) (14 * d), peek - (int) (2 * d), 26 * d);
+                }
+            });
+            sheet.setClipToOutline(true);
         } else {
             sheet.setClipBounds(null);
             capSlotHeight = 0;
+            roundPlayerSheet(1f - open);
         }
     }
 

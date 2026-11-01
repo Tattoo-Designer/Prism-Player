@@ -1,41 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Same glass and rounded shape as the bottom dock, so the player and dock read as one stack -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
+    <item android:bottom="2dp" android:left="14dp" android:right="14dp" android:top="2dp">
         <shape android:shape="rectangle">
-            <corners
-                android:topLeftRadius="18dp"
-                android:topRightRadius="18dp" />
+            <corners android:radius="26dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#BFFFFFFF"
-                android:centerColor="#22A0C8FF"
+                android:startColor="#77FFFFFF"
+                android:centerColor="#33A0C8FF"
                 android:endColor="#66FFB4DC" />
         </shape>
     </item>
-    <item
-        android:left="1dp"
-        android:right="1dp"
-        android:top="1dp">
+    <item android:bottom="3dp" android:left="15dp" android:right="15dp" android:top="3dp">
         <shape android:shape="rectangle">
-            <corners
-                android:topLeftRadius="17dp"
-                android:topRightRadius="17dp" />
-            <solid android:color="#F01A1230" />
+            <corners android:radius="25dp" />
+            <gradient
+                android:angle="315"
+                android:startColor="#CC141440"
+                android:endColor="#CC1C1C50" />
         </shape>
     </item>
-    <item
-        android:left="1dp"
-        android:right="1dp"
-        android:top="1dp">
+    <item android:bottom="3dp" android:left="15dp" android:right="15dp" android:top="3dp">
         <shape android:shape="rectangle">
-            <corners
-                android:topLeftRadius="17dp"
-                android:topRightRadius="17dp" />
+            <corners android:radius="25dp" />
             <gradient
                 android:angle="270"
                 android:startColor="#33FFFFFF"
-                android:centerColor="#08FFFFFF"
-                android:endColor="#00FFFFFF" />
+                android:centerColor="#00FFFFFF"
+                android:endColor="#0AFFFFFF" />
         </shape>
     </item>
 </layer-list>
