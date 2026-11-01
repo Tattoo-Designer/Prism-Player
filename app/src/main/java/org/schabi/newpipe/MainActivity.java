@@ -173,6 +173,7 @@ public class MainActivity extends AppCompatActivity {
         toolbarLayoutBinding = mainBinding.toolbarLayout;
         if (ThemeHelper.isVitaPaletteActive(this)) {
             styleDrawerAsGlass();
+            drawBehindSystemBars();
         }
         setContentView(mainBinding.getRoot());
 
@@ -267,6 +268,34 @@ public class MainActivity extends AppCompatActivity {
             return true;
         }
         return super.dispatchTouchEvent(ev);
+    }
+
+
+    /** Height of the phone's navigation bar, so the tab bar can reach the screen's bottom edge. */
+    private static volatile int navigationBarInset;
+
+    public static int getNavigationBarInset() {
+        return navigationBarInset;
+    }
+
+    /**
+     * Lets the app draw behind the navigation bar, so there is no gap under the tab bar. The
+     * top inset is added as padding; the bottom inset is given to the tab bars.
+     */
+    private void drawBehindSystemBars() {
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(mainBinding.getRoot(),
+                (view, insets) -> {
+                    final androidx.core.graphics.Insets bars = insets.getInsets(
+                            androidx.core.view.WindowInsetsCompat.Type.systemBars());
+                    view.setPadding(0, bars.top, 0, 0);
+                    navigationBarInset = bars.bottom;
+                    final View dock = findViewById(R.id.main_tab_layout);
+                    if (dock != null) {
+                        dock.setPadding(0, 0, 0, bars.bottom);
+                    }
+                    return insets;
+                });
     }
 
     /** Gives the side drawer the Prism glass look instead of the stock NewPipe one. */

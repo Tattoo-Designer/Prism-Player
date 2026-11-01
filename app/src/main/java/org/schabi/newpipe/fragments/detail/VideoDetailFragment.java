@@ -66,6 +66,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.tabs.TabLayout;
 
 import org.schabi.newpipe.App;
+import org.schabi.newpipe.MainActivity;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.stream.model.StreamEntity;
 import org.schabi.newpipe.databinding.FragmentVideoDetailBinding;
@@ -735,14 +736,14 @@ public final class VideoDetailFragment
             final float dp = getResources().getDisplayMetrics().density;
             final ViewGroup.MarginLayoutParams tabParams =
                     (ViewGroup.MarginLayoutParams) binding.tabLayout.getLayoutParams();
-            tabParams.setMargins(0, 0, (int) (96 * dp), 0);
+            tabParams.setMargins(0, 0, (int) (96 * dp), MainActivity.getNavigationBarInset());
             binding.tabLayout.setLayoutParams(tabParams);
             binding.tabLayout.setClipToOutline(true);
             binding.tabLayout.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
             final ViewGroup.MarginLayoutParams autoParams =
                     (ViewGroup.MarginLayoutParams)
                             binding.tabAutoplayContainer.getLayoutParams();
-            autoParams.setMargins(0, 0, 0, 0);
+            autoParams.setMargins(0, 0, 0, MainActivity.getNavigationBarInset());
             binding.tabAutoplayContainer.setLayoutParams(autoParams);
         }
 

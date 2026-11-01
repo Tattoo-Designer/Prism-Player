@@ -34,6 +34,7 @@ import androidx.viewpager.widget.ViewPager;
 import com.google.android.material.tabs.TabLayout;
 
 import org.schabi.newpipe.BaseFragment;
+import org.schabi.newpipe.MainActivity;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.databinding.FragmentMainBinding;
 import org.schabi.newpipe.error.ErrorInfo;
@@ -265,6 +266,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             tabLayout.setBackgroundResource(R.drawable.vita_dock_bg);
             tabLayout.setClipToOutline(false);
             tabLayout.bringToFront();
+            tabLayout.setPadding(0, 0, 0, MainActivity.getNavigationBarInset());
             tabParams.setMargins(0, 0, 0, 0);
             tabLayout.setLayoutParams(tabParams);
         }
