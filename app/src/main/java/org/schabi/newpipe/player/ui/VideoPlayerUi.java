@@ -513,6 +513,50 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         }
 
         binding.endScreen.setImageBitmap(endScreenBitmap);
+        applyDiscLook(player.getCurrentStreamInfo().map(info ->
+                info.getServiceId() == org.schabi.newpipe.extractor.ServiceList.SoundCloud
+                        .getServiceId()
+                        || info.getServiceId() == org.schabi.newpipe.extractor.ServiceList
+                        .Bandcamp.getServiceId()
+                        || info.getStreamType()
+                        == org.schabi.newpipe.extractor.stream.StreamType.AUDIO_STREAM
+                        || "Music".equalsIgnoreCase(info.getCategory())).orElse(false));
+    }
+
+    private android.animation.ObjectAnimator discSpin;
+
+    /**
+     * Shows the cover as a slowly spinning round disc for music.
+     *
+     * @param disc whether to use the disc look
+     */
+    private void applyDiscLook(final boolean disc) {
+        final View art = binding.endScreen;
+        if (discSpin != null) {
+            discSpin.cancel();
+            discSpin = null;
+        }
+        art.setRotation(0f);
+        if (!disc) {
+            art.setClipToOutline(false);
+            return;
+        }
+        art.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(final View view, final android.graphics.Outline outline) {
+                final int size = Math.min(view.getWidth(), view.getHeight());
+                final int left = (view.getWidth() - size) / 2;
+                final int top = (view.getHeight() - size) / 2;
+                outline.setOval(left, top, left + size, top + size);
+            }
+        });
+        art.setClipToOutline(true);
+        art.invalidateOutline();
+        discSpin = android.animation.ObjectAnimator.ofFloat(art, View.ROTATION, 0f, 360f);
+        discSpin.setDuration(14000);
+        discSpin.setInterpolator(new android.view.animation.LinearInterpolator());
+        discSpin.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        discSpin.start();
     }
 
     protected abstract float calculateMaxEndScreenThumbnailHeight(@NonNull Bitmap bitmap);

@@ -65,6 +65,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     private static final int TYPE_ALL = 0;
     private static final int TYPE_VIDEO = 1;
     private static final int TYPE_MUSIC = 2;
+    private static final int TYPE_PODCAST = 3;
+    private static final Set<String> PODCAST_URLS = Collections.synchronizedSet(new HashSet<>());
     private static int sourceFilter = -1;
     private static int typeFilter = TYPE_ALL;
 
@@ -104,8 +106,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                         ServiceList.SoundCloud.getServiceId(),
                         ServiceList.Bandcamp.getServiceId()}, true));
         root.addView(chipScroller(
-                new String[] {"Everything", "Video", "Music"},
-                new int[] {TYPE_ALL, TYPE_VIDEO, TYPE_MUSIC}, false));
+                new String[] {"Everything", "Video", "Music", "Podcasts"},
+                new int[] {TYPE_ALL, TYPE_VIDEO, TYPE_MUSIC, TYPE_PODCAST}, false));
         root.addView(swipeRefresh, new android.widget.LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         return root;
@@ -254,6 +256,25 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                 // That service is unavailable right now; the rest still shows.
             }
         }
+        // Podcast episodes found by searching, tagged so the Podcasts chip can pick them out.
+        for (final StreamingService service : new StreamingService[] {
+                ServiceList.YouTube, ServiceList.SoundCloud}) {
+            try {
+                final org.schabi.newpipe.extractor.search.SearchInfo search =
+                        org.schabi.newpipe.extractor.search.SearchInfo.getInfo(service,
+                                service.getSearchQHFactory().fromQuery("podcast full episode"));
+                int taken = 0;
+                for (final InfoItem item : search.getRelatedItems()) {
+                    if (item instanceof StreamInfoItem && !watched.contains(item.getUrl())
+                            && taken++ < 12) {
+                        PODCAST_URLS.add(item.getUrl());
+                        extras.add(item);
+                    }
+                }
+            } catch (final Exception ignored) {
+                // Search is unavailable; the Podcasts chip stays empty.
+            }
+        }
         // Livestreams go to the back; the order within each group is kept.
         final List<InfoItem> ordered = new ArrayList<>(resume);
         final List<InfoItem> live = new ArrayList<>();
@@ -303,6 +324,9 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     }
 
     private static boolean typeMatches(final InfoItem item) {
+        if (typeFilter == TYPE_PODCAST) {
+            return PODCAST_URLS.contains(item.getUrl());
+        }
         return typeFilter == TYPE_ALL || (typeFilter == TYPE_MUSIC) == isMusic(item);
     }
 
@@ -320,6 +344,9 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         final List<InfoItem> kept = new ArrayList<>();
         for (final InfoItem item : info.getRelatedItems()) {
             if (sourceFilter >= 0 && item.getServiceId() != sourceFilter) {
+                continue;
+            }
+            if (typeFilter == TYPE_PODCAST && !PODCAST_URLS.contains(item.getUrl())) {
                 continue;
             }
             if (typeFilter == TYPE_MUSIC && !isMusic(item)) {

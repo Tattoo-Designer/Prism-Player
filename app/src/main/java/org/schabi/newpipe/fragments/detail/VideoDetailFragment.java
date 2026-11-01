@@ -438,6 +438,7 @@ public final class VideoDetailFragment
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        applyDiscLook(false);
         binding = null;
     }
 
@@ -1575,14 +1576,20 @@ public final class VideoDetailFragment
         currentInfo = info;
         setInitialData(info.getServiceId(), info.getOriginalUrl(), info.getName(), playQueue);
 
+        // Music (SoundCloud, Bandcamp, audio-only or a Music category) gets a magenta bar and a
+        // spinning disc; video keeps the blue bar and the normal picture.
+        final boolean music = info.getServiceId()
+                == org.schabi.newpipe.extractor.ServiceList.SoundCloud.getServiceId()
+                || info.getServiceId()
+                == org.schabi.newpipe.extractor.ServiceList.Bandcamp.getServiceId()
+                || info.getStreamType()
+                == org.schabi.newpipe.extractor.stream.StreamType.AUDIO_STREAM
+                || "Music".equalsIgnoreCase(info.getCategory());
         if (ThemeHelper.isVitaPaletteActive(requireContext())) {
-            // Music (SoundCloud or a Music category) gets a magenta bar, video keeps the blue one.
-            final boolean music = info.getServiceId()
-                    == org.schabi.newpipe.extractor.ServiceList.SoundCloud.getServiceId()
-                    || "Music".equalsIgnoreCase(info.getCategory());
             binding.overlayLayout.setBackgroundResource(music
                     ? R.drawable.vita_miniplayer_music_bg : R.drawable.vita_miniplayer_bg);
         }
+        applyDiscLook(music);
 
         updateTabs(info);
 
@@ -2538,6 +2545,43 @@ public final class VideoDetailFragment
         behavior.setTopAndBottomOffset(
                 (int) (-binding.detailThumbnailImageView.getHeight() * 2 * (1 - slideOffset) / 3));
         appBar.requestLayout();
+    }
+
+    private android.animation.ObjectAnimator discSpin;
+
+    /**
+     * Shows the cover as a slowly spinning round disc for music, and as a normal picture
+     * otherwise.
+     *
+     * @param disc whether to use the disc look
+     */
+    private void applyDiscLook(final boolean disc) {
+        final View art = binding.detailThumbnailImageView;
+        if (discSpin != null) {
+            discSpin.cancel();
+            discSpin = null;
+        }
+        art.setRotation(0f);
+        if (!disc) {
+            art.setClipToOutline(false);
+            return;
+        }
+        art.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(final View view, final Outline outline) {
+                final int size = Math.min(view.getWidth(), view.getHeight());
+                final int left = (view.getWidth() - size) / 2;
+                final int top = (view.getHeight() - size) / 2;
+                outline.setOval(left, top, left + size, top + size);
+            }
+        });
+        art.setClipToOutline(true);
+        art.invalidateOutline();
+        discSpin = android.animation.ObjectAnimator.ofFloat(art, View.ROTATION, 0f, 360f);
+        discSpin.setDuration(14000);
+        discSpin.setInterpolator(new android.view.animation.LinearInterpolator());
+        discSpin.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        discSpin.start();
     }
 
     /**
