@@ -286,12 +286,14 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                     && ((StreamInfoItem) item).getStreamType().name().contains("LIVE");
             (isLive ? live : ordered).add(item);
         }
-        // One item from the other services after every three of the main feed.
+        // A light sprinkle of the other services: one after every five YouTube items. The rest
+        // follow at the end, so the Music and Podcasts filters still have their full lists.
+        Collections.shuffle(extras);
         final List<InfoItem> mixed = new ArrayList<>();
         int extraIndex = 0;
         for (int i = 0; i < ordered.size(); i++) {
             mixed.add(ordered.get(i));
-            if (i % 3 == 2 && extraIndex < extras.size()) {
+            if (i % 5 == 4 && extraIndex < extras.size()) {
                 mixed.add(extras.get(extraIndex++));
             }
         }
