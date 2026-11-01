@@ -410,7 +410,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         final android.widget.LinearLayout row = new android.widget.LinearLayout(requireContext());
         row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
         row.setBackgroundResource(R.drawable.vita_segment_bg);
-        row.setElevation(10 * d);
+        row.setElevation(0);
         row.setPadding((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
         final android.widget.LinearLayout.LayoutParams lp =
                 new android.widget.LinearLayout.LayoutParams(

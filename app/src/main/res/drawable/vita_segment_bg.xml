@@ -1,45 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Rim: bright top-left edge, soft pink and blue fringe on the far side -->
+    <!-- Same glass as the cards: see-through tint with a light edge -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="99dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#EEFFFFFF"
+                android:startColor="#7AFFFFFF"
                 android:centerColor="#33A0C8FF"
-                android:endColor="#99FFB4DC" />
+                android:endColor="#55FFB4DC" />
         </shape>
     </item>
-    <!-- Glass body, tinted and see-through -->
-    <item android:bottom="1.5dp" android:left="1.5dp" android:right="1.5dp" android:top="1.5dp">
+    <item android:bottom="1dp" android:left="1dp" android:right="1dp" android:top="1dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="99dp" />
+            <gradient
+                android:angle="315"
+                android:startColor="#7A1A1A5A"
+                android:centerColor="#4A101040"
+                android:endColor="#66202070" />
+        </shape>
+    </item>
+    <item android:bottom="1dp" android:left="1dp" android:right="1dp" android:top="1dp">
         <shape android:shape="rectangle">
             <corners android:radius="99dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#B31E1E5A"
-                android:centerColor="#8C101040"
-                android:endColor="#B3241A66" />
-        </shape>
-    </item>
-    <!-- Gloss on the upper half -->
-    <item android:bottom="22dp" android:left="6dp" android:right="6dp" android:top="2dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="99dp" />
-            <gradient
-                android:angle="270"
-                android:startColor="#66FFFFFF"
-                android:endColor="#08FFFFFF" />
-        </shape>
-    </item>
-    <!-- Inner shadow along the bottom -->
-    <item android:gravity="bottom" android:height="6dp" android:left="12dp" android:right="12dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="99dp" />
-            <gradient
-                android:angle="90"
-                android:startColor="#40000000"
-                android:endColor="#00000000" />
+                android:startColor="#44FFFFFF"
+                android:centerColor="#00FFFFFF"
+                android:endColor="#14FFB4DC" />
         </shape>
     </item>
 </layer-list>

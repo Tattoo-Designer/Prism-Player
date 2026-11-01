@@ -2127,6 +2127,13 @@ public final class VideoDetailFragment
     // Player related utils
     //////////////////////////////////////////////////////////////////////////*/
 
+    private void restoreVitaStatusBar() {
+        if (activity != null && ThemeHelper.isVitaPaletteActive(activity)) {
+            activity.getWindow().setStatusBarColor(ThemeHelper.resolveColorFromAttr(activity,
+                    androidx.appcompat.R.attr.colorPrimaryDark));
+        }
+    }
+
     private void showSystemUi() {
         if (DEBUG) {
             Log.d(TAG, "showSystemUi() called");
@@ -2143,7 +2150,11 @@ public final class VideoDetailFragment
         }
         activity.getWindow().getDecorView().setSystemUiVisibility(0);
         activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        activity.getWindow().setStatusBarColor(ThemeHelper.resolveColorFromAttr(
+        final boolean expanded = bottomSheetBehavior != null
+                && bottomSheetBehavior.getState() == BottomSheetBehavior.STATE_EXPANDED;
+        // Under the video the status bar is black, so there is no gap above the picture.
+        activity.getWindow().setStatusBarColor(expanded && ThemeHelper.isVitaPaletteActive(activity)
+                ? Color.BLACK : ThemeHelper.resolveColorFromAttr(
                 requireContext(), android.R.attr.colorPrimary));
     }
 
@@ -2516,6 +2527,7 @@ public final class VideoDetailFragment
                 switch (newState) {
                     case BottomSheetBehavior.STATE_HIDDEN:
                         moveFocusToMainFragment(true);
+                        restoreVitaStatusBar();
                         manageSpaceAtTheBottom(true);
 
                         bottomSheetBehavior.setPeekHeight(0);
@@ -2523,6 +2535,9 @@ public final class VideoDetailFragment
                         break;
                     case BottomSheetBehavior.STATE_EXPANDED:
                         moveFocusToMainFragment(false);
+                        if (ThemeHelper.isVitaPaletteActive(activity)) {
+                            activity.getWindow().setStatusBarColor(Color.BLACK);
+                        }
                         manageSpaceAtTheBottom(false);
 
                         bottomSheetBehavior.setPeekHeight(peekHeight);
@@ -2543,6 +2558,7 @@ public final class VideoDetailFragment
                         break;
                     case BottomSheetBehavior.STATE_COLLAPSED:
                         moveFocusToMainFragment(true);
+                        restoreVitaStatusBar();
                         manageSpaceAtTheBottom(false);
 
                         bottomSheetBehavior.setPeekHeight(peekHeight);
