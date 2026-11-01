@@ -101,11 +101,6 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         final android.widget.LinearLayout root = new android.widget.LinearLayout(requireContext());
         root.setOrientation(android.widget.LinearLayout.VERTICAL);
         root.addView(chipScroller(
-                new String[] {"All", "YouTube", "SoundCloud", "Bandcamp"},
-                new int[] {-1, ServiceList.YouTube.getServiceId(),
-                        ServiceList.SoundCloud.getServiceId(),
-                        ServiceList.Bandcamp.getServiceId()}, true));
-        root.addView(chipScroller(
                 new String[] {"Everything", "Video", "Music", "Podcasts"},
                 new int[] {TYPE_ALL, TYPE_VIDEO, TYPE_MUSIC, TYPE_PODCAST}, false));
         root.addView(swipeRefresh, new android.widget.LinearLayout.LayoutParams(
