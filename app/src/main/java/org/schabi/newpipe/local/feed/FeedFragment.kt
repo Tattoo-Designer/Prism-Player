@@ -582,13 +582,16 @@ class FeedFragment : BaseStateFragment<FeedState>() {
 
         val builder = AlertDialog.Builder(requireContext())
             .setTitle(R.string.feed_load_error)
-            .setPositiveButton(R.string.unsubscribe) { _, _ ->
+            .setNegativeButton(R.string.cancel, null)
+        // A failed fetch is usually temporary, so only a terminated account offers to unsubscribe.
+        if (cause is AccountTerminatedException) {
+            builder.setPositiveButton(R.string.unsubscribe) { _, _ ->
                 SubscriptionManager(requireContext())
                     .deleteSubscription(subscriptionEntity.serviceId, subscriptionEntity.url!!)
                     .subscribe()
                 handleItemsErrors(nextItemsErrors)
             }
-            .setNegativeButton(R.string.cancel, null)
+        }
 
         var message = getString(R.string.feed_load_error_account_info, subscriptionEntity.name)
         if (cause is AccountTerminatedException) {

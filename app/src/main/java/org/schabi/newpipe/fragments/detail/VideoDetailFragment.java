@@ -23,6 +23,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.database.ContentObserver;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
@@ -37,6 +38,7 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
@@ -1573,6 +1575,15 @@ public final class VideoDetailFragment
         currentInfo = info;
         setInitialData(info.getServiceId(), info.getOriginalUrl(), info.getName(), playQueue);
 
+        if (ThemeHelper.isVitaPaletteActive(requireContext())) {
+            // Music (SoundCloud or a Music category) gets a magenta bar, video keeps the blue one.
+            final boolean music = info.getServiceId()
+                    == org.schabi.newpipe.extractor.ServiceList.SoundCloud.getServiceId()
+                    || "Music".equalsIgnoreCase(info.getCategory());
+            binding.overlayLayout.setBackgroundResource(music
+                    ? R.drawable.vita_miniplayer_music_bg : R.drawable.vita_miniplayer_bg);
+        }
+
         updateTabs(info);
 
         animate(binding.detailThumbnailPlayButton, true, 200);
@@ -2388,6 +2399,8 @@ public final class VideoDetailFragment
         final FrameLayout bottomSheetLayout = activity.findViewById(R.id.fragment_player_holder);
         bottomSheetBehavior = BottomSheetBehavior.from(bottomSheetLayout);
         bottomSheetBehavior.setState(lastStableBottomSheetState);
+        roundPlayerSheet(
+                lastStableBottomSheetState == BottomSheetBehavior.STATE_EXPANDED ? 0f : 1f);
         updateBottomSheetState(lastStableBottomSheetState);
 
         final int peekHeight = getResources().getDimensionPixelSize(R.dimen.mini_player_height);
@@ -2520,10 +2533,37 @@ public final class VideoDetailFragment
             return;
         }
         binding.overlayLayout.setAlpha(Math.min(MAX_OVERLAY_ALPHA, 1 - slideOffset));
+        roundPlayerSheet(1 - slideOffset);
         // These numbers are not special. They just do a cool transition
         behavior.setTopAndBottomOffset(
                 (int) (-binding.detailThumbnailImageView.getHeight() * 2 * (1 - slideOffset) / 3));
         appBar.requestLayout();
+    }
+
+    /**
+     * Clips the player sheet to rounded top corners while it is a mini-player, so the video
+     * cannot show past the rounded bar.
+     *
+     * @param collapsed 1 when collapsed, 0 when expanded
+     */
+    private void roundPlayerSheet(final float collapsed) {
+        if (activity == null || !ThemeHelper.isVitaPaletteActive(activity)) {
+            return;
+        }
+        final View sheet = activity.findViewById(R.id.fragment_player_holder);
+        if (sheet == null) {
+            return;
+        }
+        final float radius = 18 * getResources().getDisplayMetrics().density
+                * Math.max(0f, Math.min(1f, collapsed));
+        sheet.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(final View view, final Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight() + (int) radius,
+                        radius);
+            }
+        });
+        sheet.setClipToOutline(radius > 0f);
     }
 
     private void setOverlayElementsClickable(final boolean enable) {

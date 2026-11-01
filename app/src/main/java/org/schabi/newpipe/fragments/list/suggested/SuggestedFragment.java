@@ -16,6 +16,7 @@ import androidx.annotation.Nullable;
 import androidx.preference.PreferenceManager;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.google.android.material.snackbar.Snackbar;
 
@@ -61,6 +62,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     private static final String HIDDEN_CHANNELS_KEY = "vita_suggested_hidden_channels";
     private static final long CACHE_MILLIS = 10 * 60 * 1000L;
 
+    private SwipeRefreshLayout swipeRefresh;
     private static volatile SuggestedInfo cache;
     private static volatile long cacheTime;
 
@@ -78,7 +80,40 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     public View onCreateView(@NonNull final LayoutInflater inflater,
                              @Nullable final ViewGroup container,
                              @Nullable final Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.fragment_related_items, container, false);
+        final View content = inflater.inflate(R.layout.fragment_related_items, container, false);
+        // Pull down to rebuild the suggestions.
+        swipeRefresh = new SwipeRefreshLayout(requireContext());
+        swipeRefresh.addView(content, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        swipeRefresh.setOnRefreshListener(() -> {
+            cache = null;
+            reloadContent();
+        });
+        return swipeRefresh;
+    }
+
+    @Override
+    public void hideLoading() {
+        super.hideLoading();
+        stopRefreshing();
+    }
+
+    @Override
+    public void showEmptyState() {
+        super.showEmptyState();
+        stopRefreshing();
+    }
+
+    @Override
+    public void handleError() {
+        super.handleError();
+        stopRefreshing();
+    }
+
+    private void stopRefreshing() {
+        if (swipeRefresh != null) {
+            swipeRefresh.setRefreshing(false);
+        }
     }
 
     @Override
