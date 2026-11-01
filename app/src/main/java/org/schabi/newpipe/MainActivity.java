@@ -126,7 +126,6 @@ public class MainActivity extends AppCompatActivity {
     private static final int ITEM_ID_DOWNLOADS = -4;
     private static final int ITEM_ID_HISTORY = -5;
     private static final int ITEM_ID_SETTINGS = 0;
-    private static final int ITEM_ID_DONATION = 1;
     private static final int ITEM_ID_ABOUT = 2;
 
     private static final int ORDER = 0;
@@ -171,6 +170,9 @@ public class MainActivity extends AppCompatActivity {
         drawerHeaderBinding = DrawerHeaderBinding.bind(drawerLayoutBinding.navigation
                 .getHeaderView(0));
         toolbarLayoutBinding = mainBinding.toolbarLayout;
+        if (ThemeHelper.isVitaPaletteActive(this)) {
+            styleDrawerAsGlass();
+        }
         setContentView(mainBinding.getRoot());
 
         if (getSupportFragmentManager().getBackStackEntryCount() == 0) {
@@ -241,6 +243,23 @@ public class MainActivity extends AppCompatActivity {
         sharedPrefEditor.putBoolean(KEY_IS_IN_BACKGROUND, true).apply();
         Log.d(TAG, "App moved to background");
     }
+
+    /** Gives the side drawer the Prism glass look instead of the stock NewPipe one. */
+    private void styleDrawerAsGlass() {
+        final var nav = drawerLayoutBinding.navigation;
+        nav.setBackgroundResource(R.drawable.vita_drawer_bg);
+        final android.content.res.ColorStateList white =
+                android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE);
+        nav.setItemTextColor(white);
+        nav.setItemIconTintList(white);
+        nav.setItemBackgroundResource(R.drawable.vita_drawer_item);
+        final View header = nav.getHeaderView(0);
+        header.setBackgroundResource(R.drawable.vita_drawer_header_bg);
+        if (header instanceof ViewGroup && ((ViewGroup) header).getChildCount() > 0) {
+            ((ViewGroup) header).getChildAt(0).setVisibility(View.GONE);
+        }
+    }
+
     private void setupDrawer() throws ExtractionException {
         addDrawerMenuForCurrentService();
 
@@ -313,10 +332,6 @@ public class MainActivity extends AppCompatActivity {
         drawerLayoutBinding.navigation.getMenu()
                 .add(R.id.menu_options_about_group, ITEM_ID_SETTINGS, ORDER, R.string.settings)
                 .setIcon(R.drawable.ic_settings);
-        drawerLayoutBinding.navigation.getMenu()
-                .add(R.id.menu_options_about_group, ITEM_ID_DONATION, ORDER,
-                        R.string.donation_title)
-                .setIcon(R.drawable.volunteer_activism_ic);
         drawerLayoutBinding.navigation.getMenu()
                 .add(R.id.menu_options_about_group, ITEM_ID_ABOUT, ORDER, R.string.tab_about)
                 .setIcon(R.drawable.ic_info_outline);
@@ -391,9 +406,6 @@ public class MainActivity extends AppCompatActivity {
         switch (item.getItemId()) {
             case ITEM_ID_SETTINGS:
                 NavigationHelper.openSettings(this);
-                break;
-            case ITEM_ID_DONATION:
-                ShareUtils.openUrlInBrowser(this, getString(R.string.donation_url));
                 break;
             case ITEM_ID_ABOUT:
                 NavigationHelper.openAbout(this);
