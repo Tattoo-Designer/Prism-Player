@@ -731,6 +731,19 @@ public final class VideoDetailFragment
             // The bar under the video is the same see-through glass instead of solid blue.
             binding.tabLayout.setBackgroundResource(R.drawable.vita_video_tabs_bg);
             binding.tabAutoplayContainer.setBackgroundResource(R.drawable.vita_video_tabs_bg);
+            // Float both bars with the same side margins as the dock on the main screen.
+            final float dp = getResources().getDisplayMetrics().density;
+            final ViewGroup.MarginLayoutParams tabParams =
+                    (ViewGroup.MarginLayoutParams) binding.tabLayout.getLayoutParams();
+            tabParams.setMargins((int) (14 * dp), 0, (int) (110 * dp), (int) (10 * dp));
+            binding.tabLayout.setLayoutParams(tabParams);
+            binding.tabLayout.setClipToOutline(true);
+            binding.tabLayout.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+            final ViewGroup.MarginLayoutParams autoParams =
+                    (ViewGroup.MarginLayoutParams)
+                            binding.tabAutoplayContainer.getLayoutParams();
+            autoParams.setMargins(0, 0, (int) (14 * dp), (int) (10 * dp));
+            binding.tabAutoplayContainer.setLayoutParams(autoParams);
         }
 
         pageAdapter = new TabAdapter(getChildFragmentManager());
