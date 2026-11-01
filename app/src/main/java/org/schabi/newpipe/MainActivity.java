@@ -178,6 +178,9 @@ public class MainActivity extends AppCompatActivity {
         }
 
         setSupportActionBar(toolbarLayoutBinding.toolbar);
+        if (ThemeHelper.isVitaPaletteActive(this)) {
+            toolbarLayoutBinding.toolbar.setBackgroundResource(R.drawable.vita_toolbar_bg);
+        }
         try {
             setupDrawer();
         } catch (final Exception e) {

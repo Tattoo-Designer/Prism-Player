@@ -4,21 +4,23 @@
          on top of the dark and black themes, chosen in Settings > Appearance. -->
     <string name="vita_palette_key" translatable="false">vita_palette</string>
     <string name="vita_palette_title" translatable="false">Vita palette</string>
-    <string name="vita_palette_default" translatable="false">city</string>
+    <string name="vita_palette_default" translatable="false">aurora</string>
 
     <string-array name="vita_palette_entries" translatable="false">
         <item>Original</item>
         <item>Prism Classic</item>
-        <item>Neon City</item>
-        <item>Grassy Plain</item>
-        <item>Moonlit Garden</item>
+        <item>Ink</item>
+        <item>Rose</item>
+        <item>Mint</item>
+        <item>Aurora (slow color drift)</item>
     </string-array>
     <string-array name="vita_palette_values" translatable="false">
         <item>off</item>
         <item>classic</item>
-        <item>city</item>
-        <item>plain</item>
-        <item>garden</item>
+        <item>ink</item>
+        <item>rose</item>
+        <item>mint</item>
+        <item>aurora</item>
     </string-array>
 
     <color name="vita_blue_top">#0A2E8C</color>

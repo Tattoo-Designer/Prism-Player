@@ -104,9 +104,9 @@ public final class ThemeHelper {
                         context.getString(R.string.vita_palette_default));
         final int overlay = switch (palette) {
             case "classic" -> R.style.VitaOverlay_Blue;
-            case "plain" -> R.style.VitaOverlay_Plain;
-            case "garden" -> R.style.VitaOverlay_Garden;
-            default -> R.style.VitaOverlay_City;
+            case "rose" -> R.style.VitaOverlay_Plain;
+            case "mint" -> R.style.VitaOverlay_Garden;
+            default -> R.style.VitaOverlay_City; // ink and aurora
         };
         if (overlay != 0) {
             context.getTheme().applyStyle(overlay, true);
@@ -114,9 +114,10 @@ public final class ThemeHelper {
         if (context instanceof android.app.Activity) {
             final int scene = switch (palette) {
                 case "classic" -> -1;
-                case "plain" -> SceneDrawable.PLAIN;
-                case "garden" -> SceneDrawable.GARDEN;
-                default -> SceneDrawable.CITY;
+                case "rose" -> SceneDrawable.ROSE;
+                case "mint" -> SceneDrawable.MINT;
+                case "ink" -> SceneDrawable.INK;
+                default -> SceneDrawable.AURORA;
             };
             if (scene >= 0) {
                 ((android.app.Activity) context).getWindow()
