@@ -103,15 +103,25 @@ public final class ThemeHelper {
                 .getString(context.getString(R.string.vita_palette_key),
                         context.getString(R.string.vita_palette_default));
         final int overlay = switch (palette) {
-            case "blue" -> R.style.VitaOverlay_Blue;
-            case "mid" -> R.style.VitaOverlay_Midnight;
-            case "sun" -> R.style.VitaOverlay_Sunset;
-            case "forest" -> R.style.VitaOverlay_Forest;
-            case "violet" -> R.style.VitaOverlay_Violet;
-            default -> 0;
+            case "classic" -> R.style.VitaOverlay_Blue;
+            case "plain" -> R.style.VitaOverlay_Plain;
+            case "garden" -> R.style.VitaOverlay_Garden;
+            default -> R.style.VitaOverlay_City;
         };
         if (overlay != 0) {
             context.getTheme().applyStyle(overlay, true);
+        }
+        if (context instanceof android.app.Activity) {
+            final int scene = switch (palette) {
+                case "classic" -> -1;
+                case "plain" -> SceneDrawable.PLAIN;
+                case "garden" -> SceneDrawable.GARDEN;
+                default -> SceneDrawable.CITY;
+            };
+            if (scene >= 0) {
+                ((android.app.Activity) context).getWindow()
+                        .setBackgroundDrawable(new SceneDrawable(scene));
+            }
         }
     }
 

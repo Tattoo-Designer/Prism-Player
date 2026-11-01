@@ -1,29 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Glass prism -->
+    <!-- Incoming beam -->
     <path
-        android:fillColor="#55FFFFFF"
-        android:strokeColor="#CCFFFFFF"
-        android:strokeWidth="1.5"
+        android:pathData="M10,58 L44,55 L44,58 L10,61 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="10"
+                android:startY="58"
+                android:endX="44"
+                android:endY="58"
+                android:startColor="#00FFFFFF"
+                android:endColor="#FFFFFFFF" />
+        </aapt:attr>
+    </path>
+    <!-- Spectrum out of the prism -->
+    <path android:fillColor="#CCFF4D6D" android:pathData="M64,52 L100,34 L100,40 L66,56 Z" />
+    <path android:fillColor="#CCFFB84D" android:pathData="M65,56 L100,42 L100,48 L66,59 Z" />
+    <path android:fillColor="#CC9AFF6B" android:pathData="M66,59 L100,50 L100,56 L67,62 Z" />
+    <path android:fillColor="#CC4DC8FF" android:pathData="M67,62 L100,58 L100,64 L68,65 Z" />
+    <path android:fillColor="#CCA55BFF" android:pathData="M68,65 L100,66 L100,72 L69,68 Z" />
+    <!-- Glass body -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6"
         android:strokeLineJoin="round"
-        android:pathData="M54,26 L82,74 L26,74 Z" />
+        android:pathData="M54,22 L82,76 L26,76 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="26"
+                android:startY="22"
+                android:endX="82"
+                android:endY="76"
+                android:startColor="#F2FFFFFF"
+                android:centerColor="#66BCD0FF"
+                android:endColor="#99FFFFFF" />
+        </aapt:attr>
+    </path>
+    <!-- Inner facet -->
+    <path android:fillColor="#33FFFFFF" android:pathData="M54,22 L82,76 L54,76 Z" />
+    <!-- Highlight and glint -->
     <path
-        android:fillColor="#33FFFFFF"
-        android:pathData="M54,26 L68,50 C60,56 48,56 40,50 Z" />
-    <!-- White beam in -->
+        android:fillColor="#B3FFFFFF"
+        android:pathData="M54,30 L59,41 L49,41 Z" />
     <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.5"
+        android:strokeColor="#99FFFFFF"
+        android:strokeWidth="1.4"
         android:strokeLineCap="round"
-        android:pathData="M12,66 L42,60" />
-    <!-- Split beam out -->
-    <path android:strokeColor="#FF6B8A" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M62,58 L96,44" />
-    <path android:strokeColor="#FFC45C" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M63,61 L96,53" />
-    <path android:strokeColor="#6BFFAA" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M64,64 L96,62" />
-    <path android:strokeColor="#5CC8FF" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M65,67 L96,71" />
-    <path android:strokeColor="#9A6BFF" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M66,70 L96,80" />
+        android:pathData="M34,70 L50,36" />
 </vector>

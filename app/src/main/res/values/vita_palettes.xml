@@ -4,23 +4,21 @@
          on top of the dark and black themes, chosen in Settings > Appearance. -->
     <string name="vita_palette_key" translatable="false">vita_palette</string>
     <string name="vita_palette_title" translatable="false">Vita palette</string>
-    <string name="vita_palette_default" translatable="false">blue</string>
+    <string name="vita_palette_default" translatable="false">city</string>
 
     <string-array name="vita_palette_entries" translatable="false">
         <item>Original</item>
-        <item>Vita Blue</item>
-        <item>Midnight</item>
-        <item>Sunset</item>
-        <item>Forest</item>
-        <item>Violet</item>
+        <item>Prism Classic</item>
+        <item>Neon City</item>
+        <item>Grassy Plain</item>
+        <item>Moonlit Garden</item>
     </string-array>
     <string-array name="vita_palette_values" translatable="false">
         <item>off</item>
-        <item>blue</item>
-        <item>mid</item>
-        <item>sun</item>
-        <item>forest</item>
-        <item>violet</item>
+        <item>classic</item>
+        <item>city</item>
+        <item>plain</item>
+        <item>garden</item>
     </string-array>
 
     <color name="vita_blue_top">#0A2E8C</color>
@@ -123,6 +121,27 @@
         <item name="contrast_background_color">@color/vita_glass_contrast</item>
         <item name="border_color">@color/vita_glass_border</item>
         <item name="separator_color">@color/vita_glass_separator</item>
+    </style>
+    <color name="vita_city_glass">#33201058</color>
+    <color name="vita_city_accent">#FF8AD8</color>
+    <color name="vita_plain_glass">#3320603A</color>
+    <color name="vita_plain_accent">#FFF3A0</color>
+    <color name="vita_garden_glass">#33102050</color>
+    <color name="vita_garden_accent">#BFD4FF</color>
+
+    <style name="VitaOverlay.City" parent="VitaOverlay.Blue">
+        <item name="colorAccent">@color/vita_city_accent</item>
+        <item name="card_item_background_color">@color/vita_city_glass</item>
+    </style>
+
+    <style name="VitaOverlay.Plain" parent="VitaOverlay.Blue">
+        <item name="colorAccent">@color/vita_plain_accent</item>
+        <item name="card_item_background_color">@color/vita_plain_glass</item>
+    </style>
+
+    <style name="VitaOverlay.Garden" parent="VitaOverlay.Blue">
+        <item name="colorAccent">@color/vita_garden_accent</item>
+        <item name="card_item_background_color">@color/vita_garden_glass</item>
     </style>
     <style name="VitaTabText" parent="TextAppearance.Design.Tab">
         <item name="android:textSize">10sp</item>
