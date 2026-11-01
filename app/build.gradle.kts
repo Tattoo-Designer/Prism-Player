@@ -63,7 +63,7 @@ configure<ApplicationExtension> {
 
             // VitaTube always installs as the same app, whatever git branch it is built from
             applicationIdSuffix = ".debug"
-            resValue("string", "app_name", "VitaTube")
+            resValue("string", "app_name", "Prism")
         }
 
         release {

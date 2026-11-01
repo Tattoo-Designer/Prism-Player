@@ -3,16 +3,34 @@
     android:color="#44FFFFFF">
     <item>
         <layer-list>
+            <!-- Edge: bright highlight fading to a faint tint, like refracted light -->
             <item>
                 <shape android:shape="rectangle">
                     <corners android:radius="16dp" />
-                    <solid android:color="#26FFFFFF" />
-                    <stroke android:width="1dp" android:color="#55FFFFFF" />
+                    <gradient
+                        android:angle="315"
+                        android:startColor="#BFFFFFFF"
+                        android:centerColor="#22A0C8FF"
+                        android:endColor="#66FFB4DC" />
                 </shape>
             </item>
-            <item>
+            <item
+                android:bottom="1dp"
+                android:left="1dp"
+                android:right="1dp"
+                android:top="1dp">
                 <shape android:shape="rectangle">
-                    <corners android:radius="16dp" />
+                    <corners android:radius="15dp" />
+                    <solid android:color="#CC1B2260" />
+                </shape>
+            </item>
+            <item
+                android:bottom="1dp"
+                android:left="1dp"
+                android:right="1dp"
+                android:top="1dp">
+                <shape android:shape="rectangle">
+                    <corners android:radius="15dp" />
                     <gradient
                         android:angle="270"
                         android:startColor="#40FFFFFF"

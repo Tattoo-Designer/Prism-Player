@@ -181,7 +181,12 @@ public final class PlayerHelper {
                 .map(PlayQueueItem::getUrl)
                 .collect(Collectors.toUnmodifiableSet());
 
-        final List<InfoItem> relatedItems = info.getRelatedItems();
+        // Only items of the type picked on the Suggested tab (video or music) are auto-queued,
+        // and they may come from another service when the current video has no match.
+        final List<InfoItem> relatedItems = org.schabi.newpipe.fragments.list.suggested
+                .SuggestedFragment.autoplayCandidates(
+                        info.getRelatedItems() == null
+                                ? new ArrayList<>() : info.getRelatedItems());
         if (Utils.isNullOrEmpty(relatedItems)) {
             return null;
         }

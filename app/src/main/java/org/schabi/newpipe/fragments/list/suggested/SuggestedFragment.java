@@ -62,6 +62,12 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     private static final String HIDDEN_CHANNELS_KEY = "vita_suggested_hidden_channels";
     private static final long CACHE_MILLIS = 10 * 60 * 1000L;
 
+    private static final int TYPE_ALL = 0;
+    private static final int TYPE_VIDEO = 1;
+    private static final int TYPE_MUSIC = 2;
+    private static int sourceFilter = -1;
+    private static int typeFilter = TYPE_ALL;
+
     private SwipeRefreshLayout swipeRefresh;
     private static volatile SuggestedInfo cache;
     private static volatile long cacheTime;
@@ -89,7 +95,20 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             cache = null;
             reloadContent();
         });
-        return swipeRefresh;
+        // Source and type chips above the list.
+        final android.widget.LinearLayout root = new android.widget.LinearLayout(requireContext());
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        root.addView(chipScroller(
+                new String[] {"All", "YouTube", "SoundCloud", "Bandcamp"},
+                new int[] {-1, ServiceList.YouTube.getServiceId(),
+                        ServiceList.SoundCloud.getServiceId(),
+                        ServiceList.Bandcamp.getServiceId()}, true));
+        root.addView(chipScroller(
+                new String[] {"Everything", "Video", "Music"},
+                new int[] {TYPE_ALL, TYPE_VIDEO, TYPE_MUSIC}, false));
+        root.addView(swipeRefresh, new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        return root;
     }
 
     @Override
@@ -125,14 +144,14 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             final SuggestedInfo cached = cache;
             if (!forceLoad && cached != null
                     && System.currentTimeMillis() - cacheTime < CACHE_MILLIS) {
-                return cached;
+                return applyFilters(cached);
             }
             final SuggestedInfo fresh = buildSuggestions(context);
             if (!fresh.getRelatedItems().isEmpty()) {
                 cache = fresh;
                 cacheTime = System.currentTimeMillis();
             }
-            return fresh;
+            return applyFilters(fresh);
         }).subscribeOn(Schedulers.io());
     }
 
@@ -219,6 +238,22 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                 // Nothing to show; the empty state is displayed.
             }
         }
+        // Trending music from the other built-in services, mixed in below.
+        final List<InfoItem> extras = new ArrayList<>();
+        for (final StreamingService service : new StreamingService[] {
+                ServiceList.SoundCloud, ServiceList.Bandcamp}) {
+            try {
+                final KioskInfo kiosk = KioskInfo.getInfo(service,
+                        service.getKioskList().getDefaultKioskExtractor().getUrl());
+                for (final InfoItem item : kiosk.getRelatedItems()) {
+                    if (item instanceof StreamInfoItem) {
+                        extras.add(item);
+                    }
+                }
+            } catch (final Exception ignored) {
+                // That service is unavailable right now; the rest still shows.
+            }
+        }
         // Livestreams go to the back; the order within each group is kept.
         final List<InfoItem> ordered = new ArrayList<>(resume);
         final List<InfoItem> live = new ArrayList<>();
@@ -227,8 +262,127 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                     && ((StreamInfoItem) item).getStreamType().name().contains("LIVE");
             (isLive ? live : ordered).add(item);
         }
-        ordered.addAll(live);
-        return new SuggestedInfo(serviceId, ordered);
+        // One item from the other services after every three of the main feed.
+        final List<InfoItem> mixed = new ArrayList<>();
+        int extraIndex = 0;
+        for (int i = 0; i < ordered.size(); i++) {
+            mixed.add(ordered.get(i));
+            if (i % 3 == 2 && extraIndex < extras.size()) {
+                mixed.add(extras.get(extraIndex++));
+            }
+        }
+        while (extraIndex < extras.size()) {
+            mixed.add(extras.get(extraIndex++));
+        }
+        mixed.addAll(live);
+        return new SuggestedInfo(serviceId, mixed);
+    }
+
+    /**
+     * Autoplay candidates that match the type chosen on the Suggested tab.
+     *
+     * @param related related items of the current stream
+     * @return matching items, or all of them when Everything is selected
+     */
+    public static List<InfoItem> autoplayCandidates(final List<InfoItem> related) {
+        final List<InfoItem> pool = new ArrayList<>();
+        for (final InfoItem item : related) {
+            if (typeMatches(item)) {
+                pool.add(item);
+            }
+        }
+        final SuggestedInfo cached = cache;
+        if (pool.isEmpty() && cached != null) {
+            for (final InfoItem item : cached.getRelatedItems()) {
+                if (typeMatches(item)) {
+                    pool.add(item);
+                }
+            }
+        }
+        return pool;
+    }
+
+    private static boolean typeMatches(final InfoItem item) {
+        return typeFilter == TYPE_ALL || (typeFilter == TYPE_MUSIC) == isMusic(item);
+    }
+
+    private static boolean isMusic(final InfoItem item) {
+        return item.getServiceId() == ServiceList.SoundCloud.getServiceId()
+                || item.getServiceId() == ServiceList.Bandcamp.getServiceId()
+                || (item instanceof StreamInfoItem && ((StreamInfoItem) item).getStreamType()
+                        == org.schabi.newpipe.extractor.stream.StreamType.AUDIO_STREAM);
+    }
+
+    private static SuggestedInfo applyFilters(final SuggestedInfo info) {
+        if (sourceFilter < 0 && typeFilter == TYPE_ALL) {
+            return info;
+        }
+        final List<InfoItem> kept = new ArrayList<>();
+        for (final InfoItem item : info.getRelatedItems()) {
+            if (sourceFilter >= 0 && item.getServiceId() != sourceFilter) {
+                continue;
+            }
+            if (typeFilter == TYPE_MUSIC && !isMusic(item)) {
+                continue;
+            }
+            if (typeFilter == TYPE_VIDEO && isMusic(item)) {
+                continue;
+            }
+            kept.add(item);
+        }
+        return new SuggestedInfo(info.getServiceId(), kept);
+    }
+
+    private View makeChip(final String label, final boolean selected,
+                          final View.OnClickListener listener) {
+        final android.widget.TextView chip = new android.widget.TextView(requireContext());
+        chip.setText(label);
+        chip.setTextSize(13);
+        chip.setTextColor(0xFFFFFFFF);
+        chip.setAlpha(selected ? 1f : 0.6f);
+        chip.setBackgroundResource(R.drawable.vita_glass_row);
+        final float d = getResources().getDisplayMetrics().density;
+        chip.setPadding((int) (14 * d), (int) (7 * d), (int) (14 * d), (int) (7 * d));
+        final android.widget.LinearLayout.LayoutParams lp =
+                new android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins((int) (4 * d), (int) (4 * d), (int) (4 * d), (int) (4 * d));
+        chip.setLayoutParams(lp);
+        chip.setOnClickListener(listener);
+        return chip;
+    }
+
+    private void fillChipRow(final android.widget.LinearLayout row, final String[] labels,
+                             final int[] values, final boolean source) {
+        row.removeAllViews();
+        for (int i = 0; i < labels.length; i++) {
+            final int value = values[i];
+            final boolean selected = source ? sourceFilter == value : typeFilter == value;
+            row.addView(makeChip(labels[i], selected, v -> {
+                if (source) {
+                    sourceFilter = value;
+                } else {
+                    typeFilter = value;
+                }
+                fillChipRow(row, labels, values, source);
+                reloadContent();
+            }));
+        }
+    }
+
+    private android.widget.HorizontalScrollView chipScroller(final String[] labels,
+                                                              final int[] values,
+                                                              final boolean source) {
+        final android.widget.HorizontalScrollView scroller =
+                new android.widget.HorizontalScrollView(requireContext());
+        scroller.setHorizontalScrollBarEnabled(false);
+        final android.widget.LinearLayout row = new android.widget.LinearLayout(requireContext());
+        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        final int pad = (int) (8 * getResources().getDisplayMetrics().density);
+        row.setPadding(pad, 0, pad, 0);
+        scroller.addView(row);
+        fillChipRow(row, labels, values, source);
+        return scroller;
     }
 
     @Override

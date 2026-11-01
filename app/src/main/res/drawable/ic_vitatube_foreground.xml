@@ -4,18 +4,26 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Frosted glass tile -->
+    <!-- Glass prism -->
     <path
-        android:fillColor="#40FFFFFF"
+        android:fillColor="#55FFFFFF"
         android:strokeColor="#CCFFFFFF"
         android:strokeWidth="1.5"
-        android:pathData="M34,32 L74,32 A8,8 0 0 1 82,40 L82,68 A8,8 0 0 1 74,76 L34,76 A8,8 0 0 1 26,68 L26,40 A8,8 0 0 1 34,32 Z" />
-    <!-- Glass sheen on the upper half -->
+        android:strokeLineJoin="round"
+        android:pathData="M54,26 L82,74 L26,74 Z" />
     <path
         android:fillColor="#33FFFFFF"
-        android:pathData="M34,32 L74,32 A8,8 0 0 1 82,40 L82,52 C64,58 44,58 26,52 L26,40 A8,8 0 0 1 34,32 Z" />
-    <!-- Play triangle -->
+        android:pathData="M54,26 L68,50 C60,56 48,56 40,50 Z" />
+    <!-- White beam in -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M47,43 L47,65 L66,54 Z" />
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M12,66 L42,60" />
+    <!-- Split beam out -->
+    <path android:strokeColor="#FF6B8A" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M62,58 L96,44" />
+    <path android:strokeColor="#FFC45C" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M63,61 L96,53" />
+    <path android:strokeColor="#6BFFAA" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M64,64 L96,62" />
+    <path android:strokeColor="#5CC8FF" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M65,67 L96,71" />
+    <path android:strokeColor="#9A6BFF" android:strokeWidth="2.5" android:strokeLineCap="round" android:pathData="M66,70 L96,80" />
 </vector>
