@@ -61,10 +61,12 @@
     <style name="VitaOverlay" />
 
     <style name="VitaOverlay.Blue">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">@drawable/vita_bg_blue</item>
         <item name="windowBackground">@drawable/vita_bg_blue</item>
         <item name="colorPrimary">@color/vita_bar</item>
-        <item name="colorPrimaryDark">@color/vita_blue_top</item>
+        <item name="colorPrimaryDark">@android:color/transparent</item>
         <item name="colorAccent">@color/vita_blue_accent</item>
         <item name="card_item_background_color">@color/vita_blue_glass</item>
         <item name="card_item_contrast_color">@color/vita_glass_contrast</item>
