@@ -727,6 +727,7 @@ public final class VideoDetailFragment
         final android.graphics.drawable.Drawable scene =
                 ThemeHelper.createSceneBackground(requireContext());
         if (scene != null) {
+            sceneBackground = scene;
             binding.getRoot().setBackground(scene);
             // The bar under the video is the same see-through glass instead of solid blue.
             binding.tabLayout.setBackgroundResource(R.drawable.vita_video_tabs_bg);
@@ -2516,6 +2517,33 @@ public final class VideoDetailFragment
         return tabs.getHeight() + margin;
     }
 
+    private android.graphics.drawable.Drawable sceneBackground;
+
+    private void setCapLook(final boolean cap) {
+        if (binding == null) {
+            return;
+        }
+        // While only the player bar shows, nothing solid may sit behind it, so the feed shows
+        // through the bar like it does through the tab bar.
+        binding.getRoot().setBackground(cap ? null : sceneBackground);
+        binding.getRoot().getChildAt(0).setVisibility(cap ? View.INVISIBLE : View.VISIBLE);
+    }
+
+    // Nudges the sheet so the bar's bottom edge meets the top of the tab bar exactly.
+    private void alignCapToDock(final View sheet, final View dock, final int peek) {
+        if (binding == null || dock == null) {
+            return;
+        }
+        final int[] dockAt = new int[2];
+        final int[] barAt = new int[2];
+        dock.getLocationOnScreen(dockAt);
+        binding.overlayLayout.getLocationOnScreen(barAt);
+        final int delta = dockAt[1] - (barAt[1] + peek);
+        if (Math.abs(delta) > 1) {
+            sheet.setTranslationY(sheet.getTranslationY() + delta);
+        }
+    }
+
     /**
      * Sits the collapsed mini player on top of the dock like a cap, and slides it back to the
      * bottom as the player is pulled up.
@@ -2530,23 +2558,29 @@ public final class VideoDetailFragment
         }
         final int slot = dockSlot();
         final float open = Math.max(0f, Math.min(1f, slideOffset));
-        sheet.setTranslationY(-slot * (1f - open));
+        // The sheet peeks a little higher than its bar because of the gesture bar inset.
+        final int shift = slot > 0 ? Math.max(0, slot - org.schabi.newpipe.MainActivity
+                .getNavigationBarInset()) : 0;
+        sheet.setTranslationY(-shift * (1f - open));
         final int peek = getResources().getDimensionPixelSize(R.dimen.mini_player_height);
         if (slot > 0 && open == 0f && bottomSheetBehavior != null
                 && bottomSheetBehavior.getState() == BottomSheetBehavior.STATE_COLLAPSED) {
             // Only the bar shows, so the dock underneath stays visible.
             sheet.setClipBounds(new Rect(0, 0, sheet.getWidth(), peek));
             capSlotHeight = slot;
+            setCapLook(true);
             // Full width and square, like the tab bar under it.
             sheet.setClipToOutline(false);
             // The dock takes a square top edge so the two pieces join into one.
             final View dock = activity.findViewById(R.id.main_tab_layout);
             if (dock != null) {
                 dock.setBackgroundResource(R.drawable.vita_dock_bg_capped);
+                sheet.post(() -> alignCapToDock(sheet, dock, peek));
             }
         } else {
             sheet.setClipBounds(null);
             capSlotHeight = 0;
+            setCapLook(false);
             roundPlayerSheet(1f - open);
             final View dockView = activity == null
                     ? null : activity.findViewById(R.id.main_tab_layout);
