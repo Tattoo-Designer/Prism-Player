@@ -34,6 +34,15 @@ public class AppearanceSettingsFragment extends BasePreferenceFragment {
             return false;
         });
 
+        // The Prism dock is always at the bottom, so the tab position setting does nothing.
+        if (ThemeHelper.isVitaPaletteActive(requireContext())) {
+            final androidx.preference.Preference tabsPosition =
+                    findPreference(getString(R.string.main_tabs_position_key));
+            if (tabsPosition != null) {
+                tabsPosition.setVisible(false);
+            }
+        }
+
         final String paletteKey = getString(R.string.vita_palette_key);
         findPreference(paletteKey).setOnPreferenceChangeListener((preference, newValue) -> {
             defaultPreferences.edit().putString(paletteKey, newValue.toString()).apply();

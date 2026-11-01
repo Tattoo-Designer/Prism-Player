@@ -3,7 +3,7 @@
     <!-- Vita glass palettes: a gradient window with translucent glass cards. Applied as an overlay
          on top of the dark and black themes, chosen in Settings > Appearance. -->
     <string name="vita_palette_key" translatable="false">vita_palette</string>
-    <string name="vita_palette_title" translatable="false">Vita palette</string>
+    <string name="vita_palette_title" translatable="false">Prism background</string>
     <string name="vita_palette_default" translatable="false">aurora</string>
 
     <string-array name="vita_palette_entries" translatable="false">
