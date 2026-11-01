@@ -43,6 +43,10 @@ public class AppearanceSettingsFragment extends BasePreferenceFragment {
             }
         }
 
+        // Prism has one dark glass look, so the theme choices are hidden.
+        findPreference(themeKey).setVisible(false);
+        findPreference(getString(R.string.night_theme_key)).setVisible(false);
+
         final String paletteKey = getString(R.string.vita_palette_key);
         findPreference(paletteKey).setOnPreferenceChangeListener((preference, newValue) -> {
             defaultPreferences.edit().putString(paletteKey, newValue.toString()).apply();

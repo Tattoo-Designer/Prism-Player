@@ -333,10 +333,8 @@ public final class ThemeHelper {
     }
 
     private static String getSelectedThemeKey(final Context context) {
-        final String themeKey = context.getString(R.string.theme_key);
-        final String defaultTheme = context.getString(R.string.default_theme_value);
-        return PreferenceManager.getDefaultSharedPreferences(context)
-                .getString(themeKey, defaultTheme);
+        // Prism is always the dark glass look; there is no theme choice.
+        return context.getString(R.string.dark_theme_key);
     }
 
     private static String getSelectedNightThemeKey(final Context context) {
