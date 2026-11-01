@@ -126,6 +126,30 @@ public final class ThemeHelper {
         }
     }
 
+
+    /**
+     * The animated or solid Prism background for the chosen palette.
+     *
+     * @param context context to read the palette preference from
+     * @return a new background drawable, or null when the palette has none
+     */
+    @androidx.annotation.Nullable
+    public static android.graphics.drawable.Drawable createSceneBackground(
+            final Context context) {
+        if (!isVitaPaletteActive(context)) {
+            return null;
+        }
+        final String palette = PreferenceManager.getDefaultSharedPreferences(context)
+                .getString(context.getString(R.string.vita_palette_key),
+                        context.getString(R.string.vita_palette_default));
+        return switch (palette) {
+            case "classic" -> null;
+            case "rose" -> new SceneDrawable(SceneDrawable.ROSE);
+            case "mint" -> new SceneDrawable(SceneDrawable.MINT);
+            case "ink" -> new SceneDrawable(SceneDrawable.INK);
+            default -> new SceneDrawable(SceneDrawable.AURORA);
+        };
+    }
     /**
      * Return true if the selected theme (on NewPipe settings) is the Light theme.
      *

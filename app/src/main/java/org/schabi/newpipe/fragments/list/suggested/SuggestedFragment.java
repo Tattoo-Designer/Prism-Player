@@ -394,6 +394,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             final int value = values[i];
             final boolean selected = source ? sourceFilter == value : typeFilter == value;
             row.addView(makeChip(labels[i], selected, v -> {
+                org.schabi.newpipe.util.Feedback.tap(v);
                 if (source) {
                     sourceFilter = value;
                 } else {

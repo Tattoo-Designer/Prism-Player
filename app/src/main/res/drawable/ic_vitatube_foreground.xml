@@ -5,51 +5,46 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Incoming beam -->
+    <!-- Frosted glass tile with a bright bevelled rim and a faint blue and pink fringe -->
     <path
-        android:pathData="M10,58 L44,55 L44,58 L10,61 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="10"
-                android:startY="58"
-                android:endX="44"
-                android:endY="58"
-                android:startColor="#00FFFFFF"
-                android:endColor="#FFFFFFFF" />
-        </aapt:attr>
-    </path>
-    <!-- Spectrum out of the prism -->
-    <path android:fillColor="#CCFF4D6D" android:pathData="M64,52 L100,34 L100,40 L66,56 Z" />
-    <path android:fillColor="#CCFFB84D" android:pathData="M65,56 L100,42 L100,48 L66,59 Z" />
-    <path android:fillColor="#CC9AFF6B" android:pathData="M66,59 L100,50 L100,56 L67,62 Z" />
-    <path android:fillColor="#CC4DC8FF" android:pathData="M67,62 L100,58 L100,64 L68,65 Z" />
-    <path android:fillColor="#CCA55BFF" android:pathData="M68,65 L100,66 L100,72 L69,68 Z" />
-    <!-- Glass body -->
-    <path
-        android:strokeColor="#FFFFFFFF"
         android:strokeWidth="1.6"
-        android:strokeLineJoin="round"
-        android:pathData="M54,22 L82,76 L26,76 Z">
+        android:pathData="M42,26 L66,26 A16,16 0 0 1 82,42 L82,66 A16,16 0 0 1 66,82 L42,82 A16,16 0 0 1 26,66 L26,42 A16,16 0 0 1 42,26 Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:startX="26"
-                android:startY="22"
+                android:startY="26"
                 android:endX="82"
-                android:endY="76"
-                android:startColor="#F2FFFFFF"
-                android:centerColor="#66BCD0FF"
-                android:endColor="#99FFFFFF" />
+                android:endY="82"
+                android:startColor="#CCFFFFFF"
+                android:centerColor="#33CDD6FF"
+                android:endColor="#66FFC0EA" />
+        </aapt:attr>
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="26"
+                android:startY="26"
+                android:endX="82"
+                android:endY="82"
+                android:startColor="#FFFFFFFF"
+                android:centerColor="#809FC2FF"
+                android:endColor="#FFFFB4E6" />
         </aapt:attr>
     </path>
-    <!-- Inner facet -->
-    <path android:fillColor="#33FFFFFF" android:pathData="M54,22 L82,76 L54,76 Z" />
-    <!-- Highlight and glint -->
+    <!-- Gloss on the upper half -->
     <path
-        android:fillColor="#B3FFFFFF"
-        android:pathData="M54,30 L59,41 L49,41 Z" />
+        android:pathData="M30,28 L78,28 A12,12 0 0 1 80,36 L80,50 C62,56 46,56 28,50 L28,36 A12,12 0 0 1 30,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="54"
+                android:startY="28"
+                android:endX="54"
+                android:endY="54"
+                android:startColor="#80FFFFFF"
+                android:endColor="#00FFFFFF" />
+        </aapt:attr>
+    </path>
+    <!-- Play mark -->
     <path
-        android:strokeColor="#99FFFFFF"
-        android:strokeWidth="1.4"
-        android:strokeLineCap="round"
-        android:pathData="M34,70 L50,36" />
+        android:fillColor="#EBFFFFFF"
+        android:pathData="M48,42 L48,66 L68,54 Z" />
 </vector>

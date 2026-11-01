@@ -1,10 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="100dp"
-    android:height="100dp"
-    android:viewportWidth="100"
-    android:viewportHeight="100">
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Frosted glass tile with a bright bevelled rim and a faint blue and pink fringe -->
     <path
-        android:fillColor="#ffffff"
-        android:pathData="m23.909,10.211v78.869c0,0 7.7,-4.556 12.4,-7.337V67.477,56.739 31.686c0,0 3.707,2.173 8.948,5.24 6.263,3.579 14.57,8.565 21.473,12.655 -9.358,5.483 -16.8,9.876 -22.496,13.234V77.053C57.974,68.927 75.176,58.762 90.762,49.581 75.551,40.634 57.144,29.768 43.467,21.715 31.963,14.94 23.909,10.211 23.909,10.211Z"
-        android:strokeWidth="1.2782383" />
+        android:strokeWidth="1.6"
+        android:pathData="M42,26 L66,26 A16,16 0 0 1 82,42 L82,66 A16,16 0 0 1 66,82 L42,82 A16,16 0 0 1 26,66 L26,42 A16,16 0 0 1 42,26 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="26"
+                android:startY="26"
+                android:endX="82"
+                android:endY="82"
+                android:startColor="#CCFFFFFF"
+                android:centerColor="#33CDD6FF"
+                android:endColor="#66FFC0EA" />
+        </aapt:attr>
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="26"
+                android:startY="26"
+                android:endX="82"
+                android:endY="82"
+                android:startColor="#FFFFFFFF"
+                android:centerColor="#809FC2FF"
+                android:endColor="#FFFFB4E6" />
+        </aapt:attr>
+    </path>
+    <!-- Gloss on the upper half -->
+    <path
+        android:pathData="M30,28 L78,28 A12,12 0 0 1 80,36 L80,50 C62,56 46,56 28,50 L28,36 A12,12 0 0 1 30,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="54"
+                android:startY="28"
+                android:endX="54"
+                android:endY="54"
+                android:startColor="#80FFFFFF"
+                android:endColor="#00FFFFFF" />
+        </aapt:attr>
+    </path>
+    <!-- Play mark -->
+    <path
+        android:fillColor="#EBFFFFFF"
+        android:pathData="M48,42 L48,66 L68,54 Z" />
 </vector>

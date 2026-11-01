@@ -34,6 +34,14 @@
         app:iconSpaceReserved="false" />
 
     <SwitchPreferenceCompat
+        android:defaultValue="true"
+        android:key="prism_feedback"
+        android:summary="A light tick and soft click when you tap controls. The click follows your phone's touch sounds setting."
+        android:title="Haptics and sounds"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false" />
+
+    <SwitchPreferenceCompat
         android:defaultValue="false"
         android:key="@string/sponsor_skip_key"
         android:summary="@string/sponsor_skip_summary"

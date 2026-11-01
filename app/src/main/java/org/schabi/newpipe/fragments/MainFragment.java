@@ -277,6 +277,9 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         if (DEBUG) {
             Log.d(TAG, "onTabSelected() called with: selectedTab = [" + selectedTab + "]");
         }
+        if (selectedTab.view.isPressed()) {
+            org.schabi.newpipe.util.Feedback.tap(selectedTab.view);
+        }
         updateTitleForTab(selectedTab.getPosition());
     }
 

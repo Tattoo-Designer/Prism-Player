@@ -113,6 +113,7 @@ import org.schabi.newpipe.player.ui.VideoPlayerUi;
 import org.schabi.newpipe.util.Constants;
 import org.schabi.newpipe.util.DeviceUtils;
 import org.schabi.newpipe.util.ExtractorHelper;
+import org.schabi.newpipe.util.Feedback;
 import org.schabi.newpipe.util.InfoCache;
 import org.schabi.newpipe.util.ListHelper;
 import org.schabi.newpipe.util.Localization;
@@ -543,6 +544,7 @@ public final class VideoDetailFragment
             binding.overlayLayout.setAlpha(1f);
         }
         binding.overlayPlayPauseButton.setOnClickListener(v -> {
+            Feedback.tap(v);
             if (playerIsNotStopped()) {
                 player.playPause();
                 player.UIs().get(VideoPlayerUi.class).ifPresent(ui -> ui.hideControls(0, 0));
@@ -555,12 +557,17 @@ public final class VideoDetailFragment
             setOverlayPlayPauseImage(isPlayerAvailable() && player.isPlaying());
         });
         binding.overlayNextButton.setOnClickListener(v -> {
+            Feedback.tap(v);
             if (isPlayerAvailable()) {
                 player.playNext();
             }
         });
-        binding.overlayFavoriteButton.setOnClickListener(v -> addCurrentToFavorites());
+        binding.overlayFavoriteButton.setOnClickListener(v -> {
+            Feedback.confirm(v);
+            addCurrentToFavorites();
+        });
         binding.overlayPlaylistButton.setOnClickListener(v -> {
+            Feedback.tap(v);
             if (currentInfo != null) {
                 disposables.add(PlaylistDialog.createCorrespondingDialog(requireContext(),
                         List.of(new StreamEntity(currentInfo)),
@@ -715,6 +722,13 @@ public final class VideoDetailFragment
     @Override // called from onViewCreated in {@link BaseFragment#onViewCreated}
     protected void initViews(final View rootView, final Bundle savedInstanceState) {
         super.initViews(rootView, savedInstanceState);
+
+        // Same background as the rest of the app instead of the old solid blue.
+        final android.graphics.drawable.Drawable scene =
+                ThemeHelper.createSceneBackground(requireContext());
+        if (scene != null) {
+            binding.getRoot().setBackground(scene);
+        }
 
         pageAdapter = new TabAdapter(getChildFragmentManager());
         binding.viewPager.setAdapter(pageAdapter);
