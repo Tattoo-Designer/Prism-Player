@@ -1,14 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Raised glass bead -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="99dp" />
-            <solid android:color="#4DFFFFFF" />
+            <gradient
+                android:angle="270"
+                android:startColor="#CCFFFFFF"
+                android:centerColor="#66FFFFFF"
+                android:endColor="#88CFE0FF" />
         </shape>
     </item>
-    <item android:gravity="top" android:height="1dp" android:left="10dp" android:right="10dp">
+    <item android:bottom="1dp" android:left="1dp" android:right="1dp" android:top="1dp">
         <shape android:shape="rectangle">
-            <solid android:color="#99FFFFFF" />
+            <corners android:radius="99dp" />
+            <stroke android:width="1dp" android:color="#88FFFFFF" />
+            <gradient
+                android:angle="270"
+                android:startColor="#55FFFFFF"
+                android:endColor="#2AFFFFFF" />
+        </shape>
+    </item>
+    <!-- Specular streak -->
+    <item android:gravity="top" android:height="1.5dp" android:left="14dp" android:right="14dp" android:top="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFFFFFFF" />
         </shape>
     </item>
 </layer-list>
