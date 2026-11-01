@@ -83,10 +83,7 @@ public final class ThemeHelper {
      * @return true when the Vita glass look is applied
      */
     public static boolean isVitaPaletteActive(final Context context) {
-        return !isLightThemeSelected(context)
-                && !"off".equals(PreferenceManager.getDefaultSharedPreferences(context)
-                .getString(context.getString(R.string.vita_palette_key),
-                        context.getString(R.string.vita_palette_default)));
+        return !isLightThemeSelected(context);
     }
 
     /**

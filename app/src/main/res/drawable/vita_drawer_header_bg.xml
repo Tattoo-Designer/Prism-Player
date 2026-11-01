@@ -5,9 +5,8 @@
             <corners android:topRightRadius="32dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#F03B4BD8"
-                android:centerColor="#E0A55BFF"
-                android:endColor="#EEC74DC8" />
+                android:startColor="#40FFFFFF"
+                android:endColor="#14FFFFFF" />
         </shape>
     </item>
 </layer-list>

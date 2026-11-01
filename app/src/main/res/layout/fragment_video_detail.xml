@@ -592,7 +592,8 @@
             android:layout_gravity="bottom|center"
             android:layout_marginEnd="96dp"
             app:elevation="16dp"
-            app:tabBackground="?attr/windowBackground"
+            android:background="?attr/windowBackground"
+            app:tabBackground="@android:color/transparent"
             app:tabGravity="fill"
             app:tabIconTint="?attr/colorAccent"
             app:tabIndicatorGravity="top" />

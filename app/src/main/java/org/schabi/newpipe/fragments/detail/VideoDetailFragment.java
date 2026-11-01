@@ -728,6 +728,9 @@ public final class VideoDetailFragment
                 ThemeHelper.createSceneBackground(requireContext());
         if (scene != null) {
             binding.getRoot().setBackground(scene);
+            // The bar under the video is the same see-through glass instead of solid blue.
+            binding.tabLayout.setBackgroundResource(R.drawable.vita_video_tabs_bg);
+            binding.tabAutoplayContainer.setBackgroundResource(R.drawable.vita_video_tabs_bg);
         }
 
         pageAdapter = new TabAdapter(getChildFragmentManager());

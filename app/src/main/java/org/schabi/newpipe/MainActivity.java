@@ -238,7 +238,21 @@ public class MainActivity extends AppCompatActivity {
     /** Gives the side drawer the Prism glass look instead of the stock NewPipe one. */
     private void styleDrawerAsGlass() {
         final var nav = drawerLayoutBinding.navigation;
-        nav.setBackgroundResource(R.drawable.vita_drawer_bg);
+        final android.graphics.drawable.Drawable scene =
+                ThemeHelper.createSceneBackground(this);
+        final android.graphics.drawable.Drawable glass = androidx.core.content.ContextCompat
+                .getDrawable(this, R.drawable.vita_drawer_bg);
+        nav.setBackground(scene == null ? glass
+                : new android.graphics.drawable.LayerDrawable(
+                        new android.graphics.drawable.Drawable[] {scene, glass}));
+        final float radius = 32 * getResources().getDisplayMetrics().density;
+        nav.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(final View view, final android.graphics.Outline outline) {
+                outline.setRoundRect((int) -radius, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        });
+        nav.setClipToOutline(true);
         final android.content.res.ColorStateList white =
                 android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE);
         nav.setItemTextColor(white);

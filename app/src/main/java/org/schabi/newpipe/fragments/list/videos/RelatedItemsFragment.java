@@ -89,7 +89,10 @@ public class RelatedItemsFragment extends BaseListInfoFragment<InfoItem, Related
 
     @Override
     protected Single<RelatedItemsInfo> loadResult(final boolean forceLoad) {
-        return Single.fromCallable(() -> relatedItemsInfo);
+        return Single.fromCallable(() -> {
+            fillWhenEmpty(relatedItemsInfo);
+            return relatedItemsInfo;
+        }).subscribeOn(io.reactivex.rxjava3.schedulers.Schedulers.io());
     }
 
     @Override
@@ -124,6 +127,30 @@ public class RelatedItemsFragment extends BaseListInfoFragment<InfoItem, Related
     public void onCreateOptionsMenu(@NonNull final Menu menu,
                                     @NonNull final MenuInflater inflater) {
         // Nothing to do - override parent
+    }
+
+    // YouTube sometimes returns no related videos. Then the page shows the best matches from
+    // a search for the video's title, so there is always something to pick next.
+    private static void fillWhenEmpty(@Nullable final RelatedItemsInfo info) {
+        if (info == null || !info.getRelatedItems().isEmpty()) {
+            return;
+        }
+        try {
+            final org.schabi.newpipe.extractor.StreamingService service =
+                    org.schabi.newpipe.extractor.NewPipe.getService(info.getServiceId());
+            final org.schabi.newpipe.extractor.search.SearchInfo search =
+                    org.schabi.newpipe.extractor.search.SearchInfo.getInfo(service,
+                            service.getSearchQHFactory().fromQuery(info.getName()));
+            final java.util.List<InfoItem> items = new java.util.ArrayList<>();
+            for (final InfoItem item : search.getRelatedItems()) {
+                if (item instanceof StreamInfoItem && !item.getUrl().equals(info.getUrl())) {
+                    items.add(item);
+                }
+            }
+            info.setRelatedItems(items);
+        } catch (final Exception ignored) {
+            // No fallback available; the empty state stays.
+        }
     }
 
     private void setInitialData(final StreamInfo info) {

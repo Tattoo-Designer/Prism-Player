@@ -7,7 +7,6 @@
     <string name="vita_palette_default" translatable="false">aurora</string>
 
     <string-array name="vita_palette_entries" translatable="false">
-        <item>Original</item>
         <item>Prism Classic</item>
         <item>Ink</item>
         <item>Rose</item>
@@ -15,7 +14,6 @@
         <item>Aurora (slow color drift)</item>
     </string-array>
     <string-array name="vita_palette_values" translatable="false">
-        <item>off</item>
         <item>classic</item>
         <item>ink</item>
         <item>rose</item>
