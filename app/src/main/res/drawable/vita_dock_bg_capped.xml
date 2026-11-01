@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The dock while the mini player sits on it: square top edge, same glass, no rim on top -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:bottomLeftRadius="30dp" android:bottomRightRadius="30dp" />
+            <gradient
+                android:angle="315"
+                android:startColor="#77FFFFFF"
+                android:centerColor="#33A0C8FF"
+                android:endColor="#66FFB4DC" />
+        </shape>
+    </item>
+    <item android:bottom="1dp" android:left="1dp" android:right="1dp" android:top="0dp">
+        <shape android:shape="rectangle">
+            <corners android:bottomLeftRadius="29dp" android:bottomRightRadius="29dp" />
+            <gradient
+                android:angle="315"
+                android:startColor="#B0141440"
+                android:endColor="#B01C1C50" />
+        </shape>
+    </item>
+</layer-list>

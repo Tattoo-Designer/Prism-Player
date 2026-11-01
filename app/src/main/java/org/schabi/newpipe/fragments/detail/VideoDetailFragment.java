@@ -2543,14 +2543,24 @@ public final class VideoDetailFragment
                 @Override
                 public void getOutline(final View view, final Outline outline) {
                     outline.setRoundRect((int) (14 * d), (int) (2 * d),
-                            view.getWidth() - (int) (14 * d), peek - (int) (2 * d), 26 * d);
+                            view.getWidth() - (int) (14 * d), peek + (int) (30 * d), 26 * d);
                 }
             });
             sheet.setClipToOutline(true);
+            // The dock takes a square top edge so the two pieces join into one.
+            final View dock = activity.findViewById(R.id.main_tab_layout);
+            if (dock != null) {
+                dock.setBackgroundResource(R.drawable.vita_dock_bg_capped);
+            }
         } else {
             sheet.setClipBounds(null);
             capSlotHeight = 0;
             roundPlayerSheet(1f - open);
+            final View dockView = activity == null
+                    ? null : activity.findViewById(R.id.main_tab_layout);
+            if (dockView != null && ThemeHelper.isVitaPaletteActive(activity)) {
+                dockView.setBackgroundResource(R.drawable.vita_dock_bg);
+            }
         }
     }
 

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Same glass and rounded shape as the bottom dock, so the player and dock read as one stack -->
+<!-- Top half of one glass piece with the dock: rounded on top, open at the bottom -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:bottom="2dp" android:left="14dp" android:right="14dp" android:top="2dp">
+    <item android:bottom="0dp" android:left="14dp" android:right="14dp" android:top="2dp">
         <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
+            <corners android:topLeftRadius="26dp" android:topRightRadius="26dp" />
             <gradient
                 android:angle="315"
                 android:startColor="#77FFFFFF"
@@ -11,23 +11,13 @@
                 android:endColor="#66FFB4DC" />
         </shape>
     </item>
-    <item android:bottom="3dp" android:left="15dp" android:right="15dp" android:top="3dp">
+    <item android:bottom="0dp" android:left="15dp" android:right="15dp" android:top="3dp">
         <shape android:shape="rectangle">
-            <corners android:radius="25dp" />
+            <corners android:topLeftRadius="25dp" android:topRightRadius="25dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#CC141440"
-                android:endColor="#CC1C1C50" />
-        </shape>
-    </item>
-    <item android:bottom="3dp" android:left="15dp" android:right="15dp" android:top="3dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="25dp" />
-            <gradient
-                android:angle="270"
-                android:startColor="#33FFFFFF"
-                android:centerColor="#00FFFFFF"
-                android:endColor="#0AFFFFFF" />
+                android:startColor="#B0141440"
+                android:endColor="#B01C1C50" />
         </shape>
     </item>
 </layer-list>
