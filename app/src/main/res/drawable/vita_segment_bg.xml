@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Same glass as the cards: see-through tint with a light edge -->
+    <!-- Faint rim only; the body shows the screen through it -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="99dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#7AFFFFFF"
-                android:centerColor="#33A0C8FF"
-                android:endColor="#55FFB4DC" />
+                android:startColor="#55FFFFFF"
+                android:centerColor="#18FFFFFF"
+                android:endColor="#33FFFFFF" />
         </shape>
     </item>
     <item android:bottom="1dp" android:left="1dp" android:right="1dp" android:top="1dp">
@@ -16,9 +16,9 @@
             <corners android:radius="99dp" />
             <gradient
                 android:angle="315"
-                android:startColor="#7A1A1A5A"
-                android:centerColor="#4A101040"
-                android:endColor="#66202070" />
+                android:startColor="#2E101040"
+                android:centerColor="#1A101040"
+                android:endColor="#26101040" />
         </shape>
     </item>
     <item android:bottom="1dp" android:left="1dp" android:right="1dp" android:top="1dp">
@@ -26,9 +26,9 @@
             <corners android:radius="99dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#44FFFFFF"
+                android:startColor="#22FFFFFF"
                 android:centerColor="#00FFFFFF"
-                android:endColor="#14FFB4DC" />
+                android:endColor="#08FFFFFF" />
         </shape>
     </item>
 </layer-list>
