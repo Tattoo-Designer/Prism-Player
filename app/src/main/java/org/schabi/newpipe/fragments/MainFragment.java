@@ -252,9 +252,10 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         viewPager.setLayoutParams(pagerParams);
 
         // change the background and icon color of the tab layout:
-        // service-colored at the top, app-background-colored at the bottom
-        tabLayout.setBackgroundColor(ThemeHelper.resolveColorFromAttr(requireContext(),
-                bottom ? android.R.attr.windowBackground : R.attr.colorPrimary));
+        if (!dock) {
+            tabLayout.setBackgroundColor(ThemeHelper.resolveColorFromAttr(requireContext(),
+                    bottom ? android.R.attr.windowBackground : R.attr.colorPrimary));
+        }
         if (dock) {
             // Floating glass dock instead of a bar.
             tabLayout.setBackgroundResource(R.drawable.vita_dock_bg);
