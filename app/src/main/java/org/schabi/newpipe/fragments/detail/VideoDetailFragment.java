@@ -92,6 +92,9 @@ import org.schabi.newpipe.fragments.list.comments.CommentsFragment;
 import org.schabi.newpipe.fragments.list.videos.RelatedItemsFragment;
 import org.schabi.newpipe.ktx.AnimationType;
 import org.schabi.newpipe.local.dialog.PlaylistDialog;
+import org.schabi.newpipe.local.playlist.LocalPlaylistManager;
+import org.schabi.newpipe.database.playlist.PlaylistMetadataEntry;
+import org.schabi.newpipe.NewPipeDatabase;
 import org.schabi.newpipe.local.history.HistoryRecordManager;
 import org.schabi.newpipe.local.playlist.LocalPlaylistFragment;
 import org.schabi.newpipe.player.Player;
@@ -439,6 +442,7 @@ public final class VideoDetailFragment
     public void onDestroyView() {
         super.onDestroyView();
         applyDiscLook(false);
+        miniProgressHandler.removeCallbacks(miniProgressUpdate);
         binding = null;
     }
 
@@ -550,6 +554,88 @@ public final class VideoDetailFragment
 
             setOverlayPlayPauseImage(isPlayerAvailable() && player.isPlaying());
         });
+        binding.overlayNextButton.setOnClickListener(v -> {
+            if (isPlayerAvailable()) {
+                player.playNext();
+            }
+        });
+        binding.overlayFavoriteButton.setOnClickListener(v -> addCurrentToFavorites());
+        binding.overlayPlaylistButton.setOnClickListener(v -> {
+            if (currentInfo != null) {
+                disposables.add(PlaylistDialog.createCorrespondingDialog(requireContext(),
+                        List.of(new StreamEntity(currentInfo)),
+                        dialog -> dialog.show(getParentFragmentManager(), TAG)));
+            }
+        });
+        binding.overlaySeekBar.setOnSeekBarChangeListener(
+                new android.widget.SeekBar.OnSeekBarChangeListener() {
+                    @Override
+                    public void onProgressChanged(final android.widget.SeekBar bar,
+                                                  final int progress, final boolean fromUser) {
+                        if (fromUser && isPlayerAvailable()) {
+                            player.seekTo(progress);
+                        }
+                    }
+
+                    @Override
+                    public void onStartTrackingTouch(final android.widget.SeekBar bar) {
+                        seekDragging = true;
+                    }
+
+                    @Override
+                    public void onStopTrackingTouch(final android.widget.SeekBar bar) {
+                        seekDragging = false;
+                    }
+                });
+        miniProgressHandler.post(miniProgressUpdate);
+    }
+
+    private boolean seekDragging;
+    private final Handler miniProgressHandler = new Handler(Looper.getMainLooper());
+    private final Runnable miniProgressUpdate = new Runnable() {
+        @Override
+        public void run() {
+            if (binding == null) {
+                return;
+            }
+            if (isPlayerAvailable() && player.getExoPlayer() != null && !seekDragging) {
+                final long duration = player.getExoPlayer().getDuration();
+                final boolean seekable = duration > 0
+                        && player.getExoPlayer().isCurrentMediaItemSeekable();
+                binding.overlaySeekBar.setVisibility(seekable ? View.VISIBLE : View.GONE);
+                if (seekable) {
+                    binding.overlaySeekBar.setMax((int) duration);
+                    binding.overlaySeekBar.setProgress(
+                            (int) player.getExoPlayer().getCurrentPosition());
+                }
+            }
+            miniProgressHandler.postDelayed(this, 500);
+        }
+    };
+
+    /** Adds the current stream to a local playlist called Favorites, creating it if needed. */
+    private void addCurrentToFavorites() {
+        if (currentInfo == null) {
+            return;
+        }
+        final LocalPlaylistManager manager =
+                new LocalPlaylistManager(NewPipeDatabase.getInstance(requireContext()));
+        final List<StreamEntity> streams = List.of(new StreamEntity(currentInfo));
+        disposables.add(manager.getPlaylists().firstOrError().subscribe(lists -> {
+            Long favoritesId = null;
+            for (final PlaylistMetadataEntry entry : lists) {
+                if ("Favorites".equals(entry.getOrderingName())) {
+                    favoritesId = entry.getUid();
+                }
+            }
+            final io.reactivex.rxjava3.core.Maybe<List<Long>> operation = favoritesId == null
+                    ? manager.createPlaylist("Favorites", streams)
+                    : manager.appendToPlaylist(favoritesId, streams);
+            disposables.add(operation.subscribeOn(Schedulers.io())
+                    .observeOn(AndroidSchedulers.mainThread())
+                    .subscribe(ids -> Toast.makeText(requireContext(),
+                            "Added to Favorites", Toast.LENGTH_SHORT).show(), e -> { }));
+        }, e -> { }));
     }
 
     private View.OnClickListener makeOnClickListener(final Consumer<StreamInfo> consumer) {

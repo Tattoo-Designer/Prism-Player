@@ -691,6 +691,33 @@
             tools:ignore="RtlHardcoded">
 
             <ImageButton
+                android:id="@+id/overlay_favorite_button"
+                android:layout_width="34dp"
+                android:layout_height="match_parent"
+                android:background="?attr/selectableItemBackground"
+                android:contentDescription="Add to favorites"
+                android:scaleType="center"
+                android:src="@drawable/ic_heart" />
+
+            <ImageButton
+                android:id="@+id/overlay_playlist_button"
+                android:layout_width="34dp"
+                android:layout_height="match_parent"
+                android:background="?attr/selectableItemBackground"
+                android:contentDescription="Add to playlist"
+                android:scaleType="center"
+                android:src="@drawable/ic_playlist_add" />
+
+            <ImageButton
+                android:id="@+id/overlay_next_button"
+                android:layout_width="34dp"
+                android:layout_height="match_parent"
+                android:background="?attr/selectableItemBackground"
+                android:contentDescription="Next"
+                android:scaleType="center"
+                android:src="@drawable/ic_next" />
+
+            <ImageButton
                 android:id="@+id/overlay_play_queue_button"
                 android:layout_width="40dp"
                 android:layout_height="match_parent"
@@ -724,6 +751,20 @@
 
         </LinearLayout>
 
+
+        <SeekBar
+            android:id="@+id/overlay_seek_bar"
+            android:layout_width="match_parent"
+            android:layout_height="16dp"
+            android:layout_alignParentTop="true"
+            android:layout_marginTop="44dp"
+            android:maxHeight="3dp"
+            android:minHeight="3dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:progressTint="#FFFFFFFF"
+            android:thumbTint="#FFFFFFFF"
+            android:visibility="gone" />
     </RelativeLayout>
 
 </FrameLayout>
