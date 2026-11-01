@@ -1,23 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Top half of one glass piece with the dock: rounded on top, open at the bottom -->
+<!-- Player bar: same glass as the tab bar under it, full width, light edge on top -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:bottom="0dp" android:left="14dp" android:right="14dp" android:top="2dp">
+    <item>
         <shape android:shape="rectangle">
-            <corners android:topLeftRadius="26dp" android:topRightRadius="26dp" />
-            <gradient
-                android:angle="315"
-                android:startColor="#77FFFFFF"
-                android:centerColor="#33A0C8FF"
-                android:endColor="#66FFB4DC" />
+            <gradient android:angle="315" android:startColor="#B03A1040" android:endColor="#B02A1450" />
         </shape>
     </item>
-    <item android:bottom="0dp" android:left="15dp" android:right="15dp" android:top="3dp">
+    <item android:gravity="top" android:height="1dp">
         <shape android:shape="rectangle">
-            <corners android:topLeftRadius="25dp" android:topRightRadius="25dp" />
-            <gradient
-                android:angle="315"
-                android:startColor="#B03A1040"
-                android:endColor="#B02A1450" />
+            <solid android:color="#66FFFFFF" />
         </shape>
     </item>
 </layer-list>

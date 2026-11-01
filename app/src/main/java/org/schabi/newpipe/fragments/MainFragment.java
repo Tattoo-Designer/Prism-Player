@@ -257,19 +257,10 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
                     bottom ? android.R.attr.windowBackground : R.attr.colorPrimary));
         }
         if (dock) {
-            // Floating glass dock instead of a bar.
+            // Full-width glass tab bar at the very bottom.
             tabLayout.setBackgroundResource(R.drawable.vita_dock_bg);
-            // Clip the tap ripple to the rounded dock so it cannot spill out as a square.
-            final float dockRadius = 30 * getResources().getDisplayMetrics().density;
-            tabLayout.setOutlineProvider(new android.view.ViewOutlineProvider() {
-                @Override
-                public void getOutline(final View view, final android.graphics.Outline outline) {
-                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dockRadius);
-                }
-            });
-            tabLayout.setClipToOutline(true);
-            final float d = getResources().getDisplayMetrics().density;
-            tabParams.setMargins((int) (14 * d), 0, (int) (14 * d), (int) (10 * d));
+            tabLayout.setClipToOutline(false);
+            tabParams.setMargins(0, 0, 0, 0);
             tabLayout.setLayoutParams(tabParams);
         }
 

@@ -735,14 +735,14 @@ public final class VideoDetailFragment
             final float dp = getResources().getDisplayMetrics().density;
             final ViewGroup.MarginLayoutParams tabParams =
                     (ViewGroup.MarginLayoutParams) binding.tabLayout.getLayoutParams();
-            tabParams.setMargins((int) (14 * dp), 0, (int) (110 * dp), (int) (10 * dp));
+            tabParams.setMargins(0, 0, (int) (96 * dp), 0);
             binding.tabLayout.setLayoutParams(tabParams);
             binding.tabLayout.setClipToOutline(true);
             binding.tabLayout.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
             final ViewGroup.MarginLayoutParams autoParams =
                     (ViewGroup.MarginLayoutParams)
                             binding.tabAutoplayContainer.getLayoutParams();
-            autoParams.setMargins(0, 0, (int) (14 * dp), (int) (10 * dp));
+            autoParams.setMargins(0, 0, 0, 0);
             binding.tabAutoplayContainer.setLayoutParams(autoParams);
         }
 
@@ -2537,16 +2537,8 @@ public final class VideoDetailFragment
             // Only the bar shows, so the dock underneath stays visible.
             sheet.setClipBounds(new Rect(0, 0, sheet.getWidth(), peek));
             capSlotHeight = slot;
-            // Show the bar as the same rounded pill as the dock under it.
-            final float d = getResources().getDisplayMetrics().density;
-            sheet.setOutlineProvider(new ViewOutlineProvider() {
-                @Override
-                public void getOutline(final View view, final Outline outline) {
-                    outline.setRoundRect((int) (14 * d), (int) (2 * d),
-                            view.getWidth() - (int) (14 * d), peek + (int) (30 * d), 26 * d);
-                }
-            });
-            sheet.setClipToOutline(true);
+            // Full width and square, like the tab bar under it.
+            sheet.setClipToOutline(false);
             // The dock takes a square top edge so the two pieces join into one.
             final View dock = activity.findViewById(R.id.main_tab_layout);
             if (dock != null) {
