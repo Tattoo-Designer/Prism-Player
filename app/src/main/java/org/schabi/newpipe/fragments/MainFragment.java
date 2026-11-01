@@ -245,6 +245,10 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         tabParams.addRule(bottom ? ALIGN_PARENT_BOTTOM : ALIGN_PARENT_TOP);
         pagerParams.removeRule(bottom ? BELOW : ABOVE);
         pagerParams.addRule(bottom ? ABOVE : BELOW, R.id.main_tab_layout);
+        if (dock) {
+            // The lists run behind the glass tab bar, so the videos show through it.
+            pagerParams.removeRule(ABOVE);
+        }
         tabLayout.setSelectedTabIndicatorGravity(
                 bottom ? INDICATOR_GRAVITY_TOP : INDICATOR_GRAVITY_BOTTOM);
 
@@ -260,6 +264,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             // Full-width glass tab bar at the very bottom.
             tabLayout.setBackgroundResource(R.drawable.vita_dock_bg);
             tabLayout.setClipToOutline(false);
+            tabLayout.bringToFront();
             tabParams.setMargins(0, 0, 0, 0);
             tabLayout.setLayoutParams(tabParams);
         }

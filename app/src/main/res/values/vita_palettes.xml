@@ -60,7 +60,9 @@
 
     <style name="VitaOverlay.Blue">
         <item name="android:statusBarColor">#66101030</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">#8C1C2058</item>
+        <item name="android:navigationBarDividerColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
         <item name="android:windowBackground">@drawable/vita_bg_blue</item>
         <item name="windowBackground">@drawable/vita_bg_blue</item>
         <item name="colorPrimary">@color/vita_bar</item>

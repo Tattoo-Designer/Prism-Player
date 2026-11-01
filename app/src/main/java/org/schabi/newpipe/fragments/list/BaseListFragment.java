@@ -242,6 +242,13 @@ public abstract class BaseListFragment<I, N> extends BaseStateFragment<I>
         }
 
         itemsList.setAdapter(infoListAdapter);
+        if (org.schabi.newpipe.util.ThemeHelper.isVitaPaletteActive(requireContext())) {
+            // Leave room for the glass tab bar and the player the list scrolls behind.
+            itemsList.setClipToPadding(false);
+            itemsList.setPadding(itemsList.getPaddingLeft(), itemsList.getPaddingTop(),
+                    itemsList.getPaddingRight(), itemsList.getPaddingBottom()
+                            + (int) (150 * getResources().getDisplayMetrics().density));
+        }
     }
 
     protected void onItemSelected(final InfoItem selectedItem) {
