@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import java.util.Properties
 import com.android.build.api.dsl.ApplicationExtension
 import java.util.regex.Pattern
 
@@ -40,8 +41,9 @@ configure<ApplicationExtension> {
     namespace = NEWPIPE_APPLICATION_ID_OLD
 
     defaultConfig {
-        applicationId = NEWPIPE_APPLICATION_ID_OLD
-        resValue("string", "app_name", "NewPipe")
+        // Prism has its own app id, so it never clashes with a NewPipe install.
+        applicationId = "app.prism.player"
+        resValue("string", "app_name", "Prism")
         minSdk {
             version = release(NEWPIPE_VERSION_SDK_MIN)
         }
@@ -57,6 +59,23 @@ configure<ApplicationExtension> {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Release signing: the key and its passwords stay outside the repository. Point
+    // PRISM_KEYSTORE_PROPERTIES at a keystore.properties file (storeFile, storePassword,
+    // keyAlias, keyPassword). Without it, release builds are left unsigned.
+    val prismKeystoreProps = System.getenv("PRISM_KEYSTORE_PROPERTIES")?.let { path ->
+        Properties().also { props -> file(path).inputStream().use { props.load(it) } }
+    }
+    signingConfigs {
+        if (prismKeystoreProps != null) {
+            create("prismRelease") {
+                storeFile = file(prismKeystoreProps.getProperty("storeFile"))
+                storePassword = prismKeystoreProps.getProperty("storePassword")
+                keyAlias = prismKeystoreProps.getProperty("keyAlias")
+                keyPassword = prismKeystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isDebuggable = true
@@ -67,9 +86,10 @@ configure<ApplicationExtension> {
         }
 
         release {
+            signingConfigs.findByName("prismRelease")?.let { signingConfig = it }
             System.getProperty("packageSuffix")?.let { suffix ->
                 applicationIdSuffix = suffix
-                resValue("string", "app_name", "NewPipe $suffix")
+                resValue("string", "app_name", "Prism $suffix")
             }
             isMinifyEnabled = true
             isShrinkResources = true
