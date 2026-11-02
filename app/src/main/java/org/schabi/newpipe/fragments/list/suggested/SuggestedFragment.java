@@ -308,7 +308,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         // Trending music from the other built-in services, mixed in below.
         final List<InfoItem> extras = new ArrayList<>();
         for (final StreamingService service : new StreamingService[] {
-                ServiceList.SoundCloud, ServiceList.Bandcamp}) {
+                ServiceList.SoundCloud, ServiceList.Bandcamp, ServiceList.PeerTube}) {
             try {
                 final KioskInfo kiosk = KioskInfo.getInfo(service,
                         service.getKioskList().getDefaultKioskExtractor().getUrl());
@@ -422,7 +422,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             }
             if (typeFilter == TYPE_VIDEO
                     && (isMusic(item)
-                    || item.getServiceId() != ServiceList.YouTube.getServiceId())) {
+                    || (item.getServiceId() != ServiceList.YouTube.getServiceId()
+                    && item.getServiceId() != ServiceList.PeerTube.getServiceId()))) {
                 continue;
             }
             kept.add(item);
