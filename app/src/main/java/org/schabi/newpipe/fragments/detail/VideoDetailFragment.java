@@ -728,6 +728,19 @@ public final class VideoDetailFragment
                 ThemeHelper.createSceneBackground(requireContext());
         if (scene != null) {
             sceneBackground = scene;
+            // The picture starts below the status bar instead of running under it.
+            final View page = binding.getRoot().getChildAt(0);
+            final int top = org.schabi.newpipe.MainActivity.getTopInset();
+            page.setPadding(page.getPaddingLeft(), top, page.getPaddingRight(),
+                    page.getPaddingBottom());
+            binding.getRoot().setOnApplyWindowInsetsListener((v, insets) -> {
+                final int bar = insets.getSystemWindowInsetTop();
+                if (page.getPaddingTop() != bar) {
+                    page.setPadding(page.getPaddingLeft(), bar, page.getPaddingRight(),
+                            page.getPaddingBottom());
+                }
+                return insets;
+            });
             binding.getRoot().setBackground(scene);
             // The bar under the video is the same see-through glass instead of solid blue.
             binding.tabLayout.setBackgroundResource(R.drawable.vita_video_tabs_bg);
@@ -2517,6 +2530,26 @@ public final class VideoDetailFragment
         return tabs.getHeight() + margin;
     }
 
+    private void refreshCap() {
+        if (binding == null || activity == null || bottomSheetBehavior == null
+                || !ThemeHelper.isVitaPaletteActive(activity)
+                || bottomSheetBehavior.getState() != BottomSheetBehavior.STATE_COLLAPSED) {
+            return;
+        }
+        final View dock = activity.findViewById(R.id.main_tab_layout);
+        if (dock == null || !dock.isShown() || dock.getHeight() == 0) {
+            return;
+        }
+        final int[] dockAt = new int[2];
+        final int[] barAt = new int[2];
+        dock.getLocationOnScreen(dockAt);
+        binding.overlayLayout.getLocationOnScreen(barAt);
+        final int peek = getResources().getDimensionPixelSize(R.dimen.mini_player_height);
+        if (Math.abs(dockAt[1] - (barAt[1] + peek)) > 2) {
+            placeSheet(0f);
+        }
+    }
+
     private android.graphics.drawable.Drawable sceneBackground;
 
     private void setCapLook(final boolean cap) {
@@ -2630,6 +2663,8 @@ public final class VideoDetailFragment
 
         final FrameLayout bottomSheetLayout = activity.findViewById(R.id.fragment_player_holder);
         bottomSheetBehavior = BottomSheetBehavior.from(bottomSheetLayout);
+        // Keep the cap exactly on top of the tab bar after the app resumes or the layout changes.
+        binding.getRoot().getViewTreeObserver().addOnGlobalLayoutListener(this::refreshCap);
         bottomSheetBehavior.setState(lastStableBottomSheetState);
         roundPlayerSheet(
                 lastStableBottomSheetState == BottomSheetBehavior.STATE_EXPANDED ? 0f : 1f);

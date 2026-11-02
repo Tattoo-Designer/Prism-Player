@@ -278,6 +278,21 @@ public class MainActivity extends AppCompatActivity {
         return navigationBarInset;
     }
 
+    private static volatile int topInset;
+
+    public static int getTopInset() {
+        return topInset;
+    }
+
+    private int actionBarHeight() {
+        final android.util.TypedValue tv = new android.util.TypedValue();
+        if (getTheme().resolveAttribute(androidx.appcompat.R.attr.actionBarSize, tv, true)) {
+            return android.util.TypedValue.complexToDimensionPixelSize(tv.data,
+                    getResources().getDisplayMetrics());
+        }
+        return (int) (56 * getResources().getDisplayMetrics().density);
+    }
+
     /**
      * Lets the app draw behind the navigation bar, so there is no gap under the tab bar. The
      * top inset is added as padding; the bottom inset is given to the tab bars.
@@ -288,7 +303,24 @@ public class MainActivity extends AppCompatActivity {
                 (view, insets) -> {
                     final androidx.core.graphics.Insets bars = insets.getInsets(
                             androidx.core.view.WindowInsetsCompat.Type.systemBars());
-                    view.setPadding(0, bars.top, 0, 0);
+                    // The toolbar and the content below it make room for the status bar; the
+                    // player sheet stays full screen so a video can run under it.
+                    topInset = bars.top;
+                    final View toolbarBox = findViewById(R.id.toolbar_layout);
+                    if (toolbarBox != null) {
+                        toolbarBox.setPadding(0, bars.top, 0, 0);
+                    }
+                    final View content = findViewById(R.id.fragment_holder);
+                    if (content != null
+                            && content.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                        final ViewGroup.MarginLayoutParams lp =
+                                (ViewGroup.MarginLayoutParams) content.getLayoutParams();
+                        final int want = actionBarHeight() + bars.top;
+                        if (lp.topMargin != want) {
+                            lp.topMargin = want;
+                            content.setLayoutParams(lp);
+                        }
+                    }
                     navigationBarInset = bars.bottom;
                     final View dock = findViewById(R.id.main_tab_layout);
                     if (dock != null) {
