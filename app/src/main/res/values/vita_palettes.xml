@@ -9,8 +9,8 @@
     <string-array name="vita_palette_entries" translatable="false">
         <item>Prism Classic</item>
         <item>Ink</item>
-        <item>Rose</item>
-        <item>Mint</item>
+        <item>Violet</item>
+        <item>Blue</item>
         <item>Aurora (slow color drift)</item>
     </string-array>
     <string-array name="vita_palette_values" translatable="false">

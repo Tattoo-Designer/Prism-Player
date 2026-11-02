@@ -26,7 +26,12 @@ public final class SceneDrawable extends Drawable implements Runnable {
 
     private static final long FRAME_MILLIS = 100;
     /** Seconds for the aurora to go once around the color wheel. */
-    private static final float AURORA_CYCLE_SECONDS = 90f;
+    private static final float AURORA_CYCLE_SECONDS = 150f;
+    // Blue, violet, purple, soft white, gold, back to blue; no greens or reds.
+    private static final int[] AURORA_TOP = {0xFF1B3A9E, 0xFF3B1F8A, 0xFF55208A, 0xFF4F5FA8,
+        0xFF6B5410, 0xFF2A3FA0};
+    private static final int[] AURORA_BOTTOM = {0xFF2F6BE0, 0xFF6A3FD0, 0xFF9B4FC4, 0xFF9FB0E8,
+        0xFFC79A1E, 0xFF4A7FE8};
 
     private final int style;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -43,6 +48,13 @@ public final class SceneDrawable extends Drawable implements Runnable {
         hsv[1] = sat;
         hsv[2] = value;
         return Color.HSVToColor(hsv);
+    }
+
+    private static int blend(final int from, final int to, final float amount) {
+        final int r = (int) (Color.red(from) + (Color.red(to) - Color.red(from)) * amount);
+        final int g = (int) (Color.green(from) + (Color.green(to) - Color.green(from)) * amount);
+        final int b = (int) (Color.blue(from) + (Color.blue(to) - Color.blue(from)) * amount);
+        return Color.rgb(r, g, b);
     }
 
     private void vertical(final Canvas c, final int w, final int h, final int top,
@@ -67,15 +79,20 @@ public final class SceneDrawable extends Drawable implements Runnable {
                 c.drawRect(0, 0, w, h, paint);
                 paint.setShader(null);
             }
-            case ROSE -> vertical(c, w, h, 0xFF4A1238, 0xFFB65A74);
-            case MINT -> vertical(c, w, h, 0xFF07302F, 0xFF3FB89B);
+            case ROSE -> vertical(c, w, h, 0xFF3B1F8A, 0xFF8A5CD8);
+            case MINT -> vertical(c, w, h, 0xFF14306E, 0xFF3F7FD8);
             default -> {
                 final float t = (SystemClock.uptimeMillis() - start) / 1000f;
-                final float hue = t / AURORA_CYCLE_SECONDS * 360f;
-                vertical(c, w, h, hsv(hue, 0.65f, 0.38f), hsv(hue + 70f, 0.6f, 0.5f));
+                final float pos = (t / AURORA_CYCLE_SECONDS) * AURORA_TOP.length;
+                final int a = ((int) pos) % AURORA_TOP.length;
+                final int b = (a + 1) % AURORA_TOP.length;
+                final float mix = pos - (int) pos;
+                final int topColor = blend(AURORA_TOP[a], AURORA_TOP[b], mix);
+                final int bottomColor = blend(AURORA_BOTTOM[a], AURORA_BOTTOM[b], mix);
+                vertical(c, w, h, topColor, bottomColor);
                 paint.setShader(new RadialGradient(w * (0.5f + 0.35f
                         * (float) Math.sin(t / 25f)), h * 0.25f, w * 0.9f,
-                        (0x55 << 24) | (hsv(hue + 140f, 0.5f, 0.9f) & 0xFFFFFF),
+                        (0x55 << 24) | (blend(AURORA_BOTTOM[b], 0xFFFFFFFF, 0.35f) & 0xFFFFFF),
                         0x00000000, Shader.TileMode.CLAMP));
                 c.drawRect(0, 0, w, h, paint);
                 paint.setShader(null);
