@@ -5,7 +5,11 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -28,6 +32,8 @@ public final class RssFeed {
         }
     }
 
+    private static final int MAX_BYTES = 8 * 1024 * 1024;
+
     public final String title;
     public final String imageUrl;
     public final List<Episode> episodes;
@@ -46,10 +52,25 @@ public final class RssFeed {
      * @throws Exception when the XML cannot be read
      */
     public static RssFeed parse(final InputStream in) throws Exception {
-        final DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        // Feeds come from the internet: never resolve external entities.
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        final Document doc = factory.newDocumentBuilder().parse(in);
+        // Feeds come from the internet. A DOCTYPE is the way to smuggle in external entities, and
+        // no real podcast feed needs one, so any feed that has one is refused. This check works
+        // on Android too, whose XML parser does not support the usual security switches.
+        final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        final byte[] chunk = new byte[8192];
+        int read;
+        while ((read = in.read(chunk)) != -1) {
+            buffer.write(chunk, 0, read);
+            if (buffer.size() > MAX_BYTES) {
+                throw new IOException("Feed is too large");
+            }
+        }
+        final byte[] bytes = buffer.toByteArray();
+        final String text = new String(bytes, StandardCharsets.UTF_8);
+        if (text.contains("<!DOCTYPE") || text.contains("<!ENTITY")) {
+            throw new IOException("Feeds with a DOCTYPE are not accepted");
+        }
+        final Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(new ByteArrayInputStream(bytes));
         final Element channel = (Element) doc.getElementsByTagName("channel").item(0);
         final String title = childText(channel, "title");
         String image = null;

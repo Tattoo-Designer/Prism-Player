@@ -602,6 +602,13 @@ public final class NavigationHelper {
                 .commit();
     }
 
+    public static void openListenFragment(final FragmentManager fragmentManager) {
+        defaultTransaction(fragmentManager)
+                .replace(R.id.fragment_holder, new org.schabi.newpipe.listen.ListenFragment())
+                .addToBackStack(null)
+                .commit();
+    }
+
     public static void openStatisticFragment(final FragmentManager fragmentManager) {
         defaultTransaction(fragmentManager)
                 .replace(R.id.fragment_holder, new StatisticsPlaylistFragment())
