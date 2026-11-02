@@ -279,7 +279,30 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                     }
                 }
             } catch (final Exception ignored) {
-                // Nothing to show; the empty state is displayed.
+                // Trending is unavailable; the search fallback below fills the feed.
+            }
+        }
+        if (merged.isEmpty()) {
+            // YouTube's Trending page is often unavailable. Fill a fresh install with popular
+            // searches so the feed is never empty.
+            for (final String query : new String[] {"popular music", "funny videos",
+                    "gaming highlights", "documentary"}) {
+                try {
+                    final StreamingService service = ServiceList.YouTube;
+                    final org.schabi.newpipe.extractor.search.SearchInfo search =
+                            org.schabi.newpipe.extractor.search.SearchInfo.getInfo(service,
+                                    service.getSearchQHFactory().fromQuery(query));
+                    serviceId = service.getServiceId();
+                    int taken = 0;
+                    for (final InfoItem item : search.getRelatedItems()) {
+                        if (item instanceof StreamInfoItem && taken++ < 8
+                                && !watched.contains(item.getUrl()) && seen.add(item.getUrl())) {
+                            merged.add(item);
+                        }
+                    }
+                } catch (final Exception ignored) {
+                    // That query failed; the others may still work.
+                }
             }
         }
         // Trending music from the other built-in services, mixed in below.

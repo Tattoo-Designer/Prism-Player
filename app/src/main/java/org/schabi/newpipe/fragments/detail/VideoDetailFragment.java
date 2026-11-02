@@ -728,19 +728,6 @@ public final class VideoDetailFragment
                 ThemeHelper.createSceneBackground(requireContext());
         if (scene != null) {
             sceneBackground = scene;
-            // The picture starts below the status bar instead of running under it.
-            final View page = binding.getRoot().getChildAt(0);
-            final int top = org.schabi.newpipe.MainActivity.getTopInset();
-            page.setPadding(page.getPaddingLeft(), top, page.getPaddingRight(),
-                    page.getPaddingBottom());
-            binding.getRoot().setOnApplyWindowInsetsListener((v, insets) -> {
-                final int bar = insets.getSystemWindowInsetTop();
-                if (page.getPaddingTop() != bar) {
-                    page.setPadding(page.getPaddingLeft(), bar, page.getPaddingRight(),
-                            page.getPaddingBottom());
-                }
-                return insets;
-            });
             binding.getRoot().setBackground(scene);
             // The bar under the video is the same see-through glass instead of solid blue.
             binding.tabLayout.setBackgroundResource(R.drawable.vita_video_tabs_bg);
@@ -2594,6 +2581,16 @@ public final class VideoDetailFragment
         final int shift = slot > 0 ? Math.max(0, slot - org.schabi.newpipe.MainActivity
                 .getNavigationBarInset()) : 0;
         sheet.setTranslationY(-shift * (1f - open));
+        // The picture starts below the status bar only while the player is open; the collapsed
+        // bar shows the top of the video from the very first pixel.
+        if (binding != null) {
+            final View page = binding.getRoot().getChildAt(0);
+            final int want = (int) (org.schabi.newpipe.MainActivity.getTopInset() * open);
+            if (page.getPaddingTop() != want) {
+                page.setPadding(page.getPaddingLeft(), want, page.getPaddingRight(),
+                        page.getPaddingBottom());
+            }
+        }
         final int peek = getResources().getDimensionPixelSize(R.dimen.mini_player_height);
         if (slot > 0 && open == 0f && bottomSheetBehavior != null
                 && bottomSheetBehavior.getState() == BottomSheetBehavior.STATE_COLLAPSED) {
