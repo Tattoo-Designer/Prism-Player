@@ -31,7 +31,9 @@ import com.google.android.exoplayer2.PlaybackParameters;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.schabi.newpipe.R;
 import org.schabi.newpipe.util.Feedback;
+import org.schabi.newpipe.util.V2Ui;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -73,6 +75,9 @@ public class ListenFragment extends Fragment {
     private Button speed;
     private EditText input;
     private ExoPlayer player;
+    private ListenService.LocalBinder binder;
+    private int sleepIndex;
+    private TextView sleep;
     private boolean bound;
     private boolean dragging;
     private int speedIndex;
@@ -89,13 +94,15 @@ public class ListenFragment extends Fragment {
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
         public void onServiceConnected(final ComponentName name, final IBinder service) {
-            player = ((ListenService.LocalBinder) service).getPlayer();
+            binder = (ListenService.LocalBinder) service;
+            player = binder.getPlayer();
             bound = true;
         }
 
         @Override
         public void onServiceDisconnected(final ComponentName name) {
             player = null;
+            binder = null;
             bound = false;
         }
     };
@@ -125,36 +132,57 @@ public class ListenFragment extends Fragment {
         final float d = getResources().getDisplayMetrics().density;
         final LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding((int) (14 * d), (int) (8 * d), (int) (14 * d), (int) (150 * d));
+        root.setPadding((int) (16 * d), (int) (12 * d), (int) (16 * d),
+                (int) (96 * d) + org.schabi.newpipe.MainActivity.getNavigationBarInset());
+        root.setBackgroundColor(V2Ui.color(context, R.color.v2_ground));
+
+        root.addView(V2Ui.heading(context, "Listen", 28), V2Ui.matchWrap());
+        final TextView sub = V2Ui.body(context, "Podcasts and audiobooks", 14,
+                R.color.v2_text_dim);
+        root.addView(sub, V2Ui.matchWrap());
+        V2Ui.margins(sub, 0, 2, 0, 12);
 
         input = new EditText(context);
-        input.setHint("Podcast RSS link, or search audiobooks");
-        input.setHintTextColor(0x99FFFFFF);
-        input.setTextColor(Color.WHITE);
+        input.setHint("RSS link, or book search");
+        input.setHintTextColor(V2Ui.color(context, R.color.v2_text_dim));
+        input.setTextColor(V2Ui.color(context, R.color.v2_text));
+        input.setTypeface(V2Ui.bodyFace(context));
         input.setSingleLine(true);
+        input.setBackgroundResource(R.drawable.v2_chip);
+        input.setMinHeight((int) (52 * d));
+        input.setPadding((int) (20 * d), 0, (int) (20 * d), 0);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        root.addView(input);
+        root.addView(input, V2Ui.matchWrap());
 
         final LinearLayout buttons = new LinearLayout(context);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
-        buttons.addView(button("Add podcast", v -> addPodcast()));
-        buttons.addView(button("Find audiobooks", v -> findBooks()));
+        buttons.addView(button("Add show", v -> addPodcast()));
+        buttons.addView(button("Find books", v -> findBooks()));
         buttons.addView(button("My list", v -> showMyList()));
-        root.addView(buttons);
+        root.addView(buttons, V2Ui.matchWrap());
+        V2Ui.margins(buttons, 0, 8, 0, 0);
 
-        status = new TextView(context);
-        status.setTextColor(0xCCFFFFFF);
-        status.setPadding(0, (int) (6 * d), 0, (int) (6 * d));
+        status = V2Ui.body(context, "", 13, R.color.v2_text_muted);
+        status.setPadding(0, (int) (10 * d), 0, (int) (6 * d));
         root.addView(status);
 
         list = new ListView(context);
+        list.setDivider(null);
+        list.setDividerHeight((int) (8 * d));
+        list.setSelector(android.R.color.transparent);
         adapter = new ArrayAdapter<String>(context, android.R.layout.simple_list_item_1, rowText) {
             @NonNull
             @Override
             public View getView(final int position, @Nullable final View convert,
                                 @NonNull final ViewGroup parent) {
                 final TextView v = (TextView) super.getView(position, convert, parent);
-                v.setTextColor(Color.WHITE);
+                v.setTextColor(V2Ui.color(context, R.color.v2_text));
+                v.setTypeface(V2Ui.bodyBoldFace(context));
+                v.setTextSize(16);
+                v.setMinHeight((int) (64 * d));
+                v.setGravity(Gravity.CENTER_VERTICAL);
+                v.setBackgroundResource(R.drawable.vita_glass_row);
+                v.setPadding((int) (18 * d), (int) (10 * d), (int) (18 * d), (int) (10 * d));
                 return v;
             }
         };
@@ -179,12 +207,17 @@ public class ListenFragment extends Fragment {
         root.addView(list, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        nowPlaying = new TextView(context);
-        nowPlaying.setTextColor(Color.WHITE);
+        nowPlaying = V2Ui.heading(context, "", 16);
         nowPlaying.setSingleLine(true);
+        nowPlaying.setEllipsize(android.text.TextUtils.TruncateAt.END);
         nowPlaying.setGravity(Gravity.CENTER);
-        root.addView(nowPlaying);
+        root.addView(nowPlaying, V2Ui.matchWrap());
+        V2Ui.margins(nowPlaying, 0, 8, 0, 0);
         seek = new SeekBar(context);
+        final android.content.res.ColorStateList accent =
+                android.content.res.ColorStateList.valueOf(V2Ui.color(context, R.color.v2_accent));
+        seek.setProgressTintList(accent);
+        seek.setThumbTintList(accent);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(final SeekBar bar, final int progress,
@@ -213,7 +246,15 @@ public class ListenFragment extends Fragment {
         controls.addView(button("+30s", v -> skip(30_000)));
         speed = button("1x", v -> nextSpeed());
         controls.addView(speed);
-        root.addView(controls);
+        root.addView(controls, V2Ui.matchWrap());
+        V2Ui.styleChip(playPause, true);
+
+        final LinearLayout extras = new LinearLayout(context);
+        extras.setOrientation(LinearLayout.HORIZONTAL);
+        sleep = button("Sleep: off", v -> nextSleep());
+        extras.addView(sleep);
+        extras.addView(button("Bookmark", v -> addBookmark()));
+        root.addView(extras, V2Ui.matchWrap());
 
         showMyList();
         return root;
@@ -223,13 +264,49 @@ public class ListenFragment extends Fragment {
         final Button b = new Button(requireContext());
         b.setText(text);
         b.setAllCaps(false);
+        b.setTypeface(V2Ui.bodyBoldFace(requireContext()));
+        b.setTextSize(14);
+        b.setStateListAnimator(null);
+        b.setBackgroundResource(R.drawable.v2_chip);
+        b.setTextColor(V2Ui.color(requireContext(), R.color.v2_text));
         b.setOnClickListener(v -> {
             Feedback.tap(v);
             listener.onClick(v);
         });
-        b.setLayoutParams(new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
+                V2Ui.dp(requireContext(), 48), 1f);
+        params.setMargins(V2Ui.dp(requireContext(), 3), V2Ui.dp(requireContext(), 4),
+                V2Ui.dp(requireContext(), 3), V2Ui.dp(requireContext(), 4));
+        b.setLayoutParams(params);
         return b;
+    }
+
+    private static final int[] SLEEP_MINUTES = {0, 15, 30, 60, -1};
+
+    /** Cycles the sleep timer: off, 15, 30 and 60 minutes, end of the chapter. */
+    private void nextSleep() {
+        if (binder == null) {
+            status.setText("Start something playing first.");
+            return;
+        }
+        sleepIndex = (sleepIndex + 1) % SLEEP_MINUTES.length;
+        final int minutes = SLEEP_MINUTES[sleepIndex];
+        binder.setSleepTimer(Math.max(minutes, 0), minutes < 0);
+        sleep.setText(minutes == 0 ? "Sleep: off"
+                : minutes < 0 ? "Sleep: end of chapter" : "Sleep: " + minutes + " min");
+    }
+
+    /** Saves the current spot so it can be found again later. */
+    private void addBookmark() {
+        if (binder == null || player == null || binder.getCurrentUrl() == null
+                || binder.getCurrentUrl().isEmpty()) {
+            status.setText("Start something playing first.");
+            return;
+        }
+        store.addBookmark(new ListenStore.Bookmark(binder.getCurrentShowRss(),
+                binder.getCurrentUrl(), binder.getCurrentTitle(),
+                Math.max(0, player.getCurrentPosition()), System.currentTimeMillis()));
+        status.setText("Bookmarked " + binder.getCurrentTitle());
     }
 
     @Override
@@ -463,7 +540,7 @@ public class ListenFragment extends Fragment {
                     ((androidx.appcompat.app.AppCompatActivity) getActivity())
                             .getSupportActionBar();
             if (bar != null) {
-                bar.setTitle("Podcasts and books");
+                bar.setTitle("");
             }
         }
     }
