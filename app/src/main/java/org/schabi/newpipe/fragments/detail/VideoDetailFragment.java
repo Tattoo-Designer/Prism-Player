@@ -727,8 +727,12 @@ public final class VideoDetailFragment
         super.initViews(rootView, savedInstanceState);
 
         // Same background as the rest of the app instead of the old solid blue.
-        final android.graphics.drawable.Drawable scene =
+        final android.graphics.drawable.Drawable palette =
                 ThemeHelper.createSceneBackground(requireContext());
+        // Prism v2: one flat dark ground instead of the palette's scene.
+        final android.graphics.drawable.Drawable scene = palette == null ? null
+                : new android.graphics.drawable.ColorDrawable(
+                        getResources().getColor(R.color.v2_ground, null));
         if (scene != null) {
             sceneBackground = scene;
             binding.getRoot().setBackground(scene);
@@ -2163,8 +2167,8 @@ public final class VideoDetailFragment
 
     private void restoreVitaStatusBar() {
         if (activity != null && ThemeHelper.isVitaPaletteActive(activity)) {
-            activity.getWindow().setStatusBarColor(ThemeHelper.resolveColorFromAttr(activity,
-                    androidx.appcompat.R.attr.colorPrimaryDark));
+            activity.getWindow().setStatusBarColor(
+                    getResources().getColor(R.color.v2_ground, null));
         }
     }
 
@@ -2188,8 +2192,10 @@ public final class VideoDetailFragment
                 && bottomSheetBehavior.getState() == BottomSheetBehavior.STATE_EXPANDED;
         // Under the video the status bar is black, so there is no gap above the picture.
         activity.getWindow().setStatusBarColor(expanded && ThemeHelper.isVitaPaletteActive(activity)
-                ? Color.BLACK : ThemeHelper.resolveColorFromAttr(
-                requireContext(), android.R.attr.colorPrimary));
+                ? Color.BLACK : (ThemeHelper.isVitaPaletteActive(activity)
+                ? getResources().getColor(R.color.v2_ground, null)
+                : ThemeHelper.resolveColorFromAttr(
+                requireContext(), android.R.attr.colorPrimary)));
     }
 
     private void hideSystemUi() {

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bottom bar of the video page: the same full-width glass as the main tab bar -->
+<!-- Bottom bar of the video page: the same surface as the main dock -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <gradient android:angle="315" android:startColor="#FF141440" android:endColor="#FF1C1C50" />
+            <solid android:color="#FF121219" />
         </shape>
     </item>
     <item android:gravity="top" android:height="1dp">
         <shape android:shape="rectangle">
-            <solid android:color="#44FFFFFF" />
+            <solid android:color="@color/v2_hairline" />
         </shape>
     </item>
 </layer-list>

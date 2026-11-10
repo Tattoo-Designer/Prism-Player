@@ -1,32 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Prism v2 list row: surface card with a hairline edge -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="#44FFFFFF">
+    android:color="#33FFFFFF">
     <item>
-        <layer-list>
-            <!-- Body: see-through glass with a diagonal light falloff -->
-            <item>
-                <shape android:shape="rectangle">
-                    <corners android:radius="18dp" />
-                    <gradient
-                        android:angle="315"
-                        android:startColor="#7A1A1A5A"
-                        android:centerColor="#4A101040"
-                        android:endColor="#66202070" />
-                    <stroke android:width="1dp" android:color="#55FFFFFF" />
-                </shape>
-            </item>
-            <!-- Bevel: bright top edge and a soft darker bottom edge -->
-            <item android:bottom="1dp" android:left="1dp" android:right="1dp" android:top="1dp">
-                <shape android:shape="rectangle">
-                    <corners android:radius="17dp" />
-                    <stroke android:width="1.5dp" android:color="#22A0C8FF" />
-                    <gradient
-                        android:angle="270"
-                        android:startColor="#55FFFFFF"
-                        android:centerColor="#00FFFFFF"
-                        android:endColor="#1AFFB4DC" />
-                </shape>
-            </item>
-        </layer-list>
+        <shape android:shape="rectangle">
+            <corners android:radius="18dp" />
+            <solid android:color="@color/v2_surface" />
+            <stroke android:width="1dp" android:color="@color/v2_hairline" />
+        </shape>
     </item>
 </ripple>

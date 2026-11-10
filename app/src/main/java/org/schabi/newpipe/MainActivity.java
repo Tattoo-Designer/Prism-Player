@@ -650,6 +650,7 @@ public class MainActivity extends AppCompatActivity {
      */
     private void paintNavigationBar() {
         final int dock = 0xFF121219;
+        getWindow().setStatusBarColor(getResources().getColor(R.color.v2_ground, getTheme()));
         getWindow().setNavigationBarColor(dock);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
             getWindow().setNavigationBarDividerColor(android.graphics.Color.TRANSPARENT);

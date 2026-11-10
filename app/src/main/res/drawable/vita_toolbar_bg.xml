@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Same tint as the status bar above it, so the two read as one band with no seam -->
+<!-- Prism v2: the toolbar is the same ground as the screen, so the content title leads -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#66101030" />
+    <solid android:color="@color/v2_ground" />
 </shape>

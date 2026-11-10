@@ -218,7 +218,9 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
     }
 
     private void updateTitleForTab(final int tabPosition) {
-        setTitle(tabsList.get(tabPosition).getTabName(requireContext()));
+        // The v2 screens carry their own large title, so the toolbar stays quiet.
+        setTitle(ThemeHelper.isVitaPaletteActive(requireContext())
+                ? "" : tabsList.get(tabPosition).getTabName(requireContext()));
     }
 
     public void commitPlaylistTabs() {

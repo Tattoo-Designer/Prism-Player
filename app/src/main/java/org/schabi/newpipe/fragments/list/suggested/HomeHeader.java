@@ -60,7 +60,7 @@ final class HomeHeader {
     private final TextView[] chips;
 
     HomeHeader(@NonNull final Context context, final String[] filterLabels,
-               final int[] filterValues, final int selectedFilter,
+               final int[] filterValues, final int selectedFilter, final Runnable onLive,
                final OnFilterSelected onFilter, final OnOpen onOpen) {
         this.context = context;
         this.onOpen = onOpen;
@@ -98,6 +98,16 @@ final class HomeHeader {
             params.setMarginEnd(V2Ui.dp(context, 8));
             chipRow.addView(chip, params);
         }
+        // Live is a screen of its own rather than a filter, so it never shows as selected.
+        final TextView liveChip = V2Ui.chip(context, "Live", false);
+        liveChip.setOnClickListener(v -> {
+            Feedback.tap(v);
+            onLive.run();
+        });
+        final LinearLayout.LayoutParams liveParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, V2Ui.dp(context, 44));
+        liveParams.setMarginEnd(V2Ui.dp(context, 8));
+        chipRow.addView(liveChip, liveParams);
         root.addView(chipScroll, V2Ui.matchWrap());
         V2Ui.margins(chipScroll, 0, 12, 0, 0);
 

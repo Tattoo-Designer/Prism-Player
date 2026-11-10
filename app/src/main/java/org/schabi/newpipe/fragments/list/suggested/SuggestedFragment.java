@@ -106,6 +106,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         header = new HomeHeader(requireContext(),
                 new String[] {"For you", "Video", "Music", "Podcasts"},
                 new int[] {TYPE_ALL, TYPE_VIDEO, TYPE_MUSIC, TYPE_PODCAST}, typeFilter,
+                this::openLive,
                 type -> {
                     typeFilter = type;
                     // The filters apply to the cached result, so no new network round is needed.
@@ -119,6 +120,19 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         swipeRefresh.setBackgroundColor(
                 org.schabi.newpipe.util.V2Ui.color(requireContext(), R.color.v2_ground));
         return swipeRefresh;
+    }
+
+    /** The Live chip opens the default kiosk page of the selected service. */
+    private void openLive() {
+        try {
+            final int service = org.schabi.newpipe.util.ServiceHelper
+                    .getSelectedServiceId(requireContext());
+            NavigationHelper.openKioskFragment(getFM(), service,
+                    org.schabi.newpipe.extractor.NewPipe.getService(service).getKioskList()
+                            .getDefaultKioskId());
+        } catch (final Exception ignored) {
+            // This service has no live page; the chip does nothing.
+        }
     }
 
     @Override
