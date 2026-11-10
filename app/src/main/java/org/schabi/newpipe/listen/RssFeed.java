@@ -36,11 +36,14 @@ public final class RssFeed {
 
     public final String title;
     public final String imageUrl;
+    public final String author;
     public final List<Episode> episodes;
 
-    public RssFeed(final String title, final String imageUrl, final List<Episode> episodes) {
+    public RssFeed(final String title, final String imageUrl, final String author,
+                   final List<Episode> episodes) {
         this.title = title;
         this.imageUrl = imageUrl;
+        this.author = author;
         this.episodes = episodes;
     }
 
@@ -103,7 +106,11 @@ public final class RssFeed {
             episodes.add(new Episode(childText(item, "title"), url,
                     parseDuration(childText(item, "itunes:duration"))));
         }
-        return new RssFeed(title, image, episodes);
+        String author = childText(channel, "itunes:author");
+        if (author.isEmpty()) {
+            author = childText(channel, "managingEditor");
+        }
+        return new RssFeed(title, image, author, episodes);
     }
 
     private static String childText(final Element parent, final String tag) {
