@@ -33,12 +33,15 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.schabi.newpipe.util.Feedback;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 
 /**
@@ -47,6 +50,19 @@ import java.util.Scanner;
  */
 public class ListenFragment extends Fragment {
     private static final float[] SPEEDS = {1f, 1.25f, 1.5f, 2f, 0.85f};
+
+    private static final long FEED_TTL_MS = 5 * 60_000L;
+    // Parsed feeds kept briefly so reopening a show is instant.
+    private static final Map<String, CachedFeed> FEED_CACHE = new HashMap<>();
+
+    private static final class CachedFeed {
+        final RssFeed feed;
+        final long time = System.currentTimeMillis();
+
+        CachedFeed(final RssFeed feed) {
+            this.feed = feed;
+        }
+    }
 
     private ListenStore store;
     private ListView list;
@@ -65,6 +81,10 @@ public class ListenFragment extends Fragment {
     private final List<Runnable> rowAction = new ArrayList<>();
     private ArrayAdapter<String> adapter;
     private String currentShowTitle = "";
+    // Bumped on every load so a slow, older feed never overwrites a newer one.
+    private int loadId;
+    private List<ListenStore.Show> myShows = new ArrayList<>();
+    private boolean showingMyList;
 
     private final ServiceConnection connection = new ServiceConnection() {
         @Override
@@ -83,12 +103,15 @@ public class ListenFragment extends Fragment {
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
+            boolean playing = false;
             if (player != null && !dragging && player.getDuration() > 0) {
                 seek.setMax((int) player.getDuration());
                 seek.setProgress((int) player.getCurrentPosition());
-                playPause.setText(player.isPlaying() ? "Pause" : "Play");
+                playing = player.isPlaying();
+                playPause.setText(playing ? "Pause" : "Play");
             }
-            handler.postDelayed(this, 500);
+            // Poll fast only while audio plays; idle polling wastes battery.
+            handler.postDelayed(this, playing ? 500 : 1500);
         }
     };
 
@@ -141,6 +164,17 @@ public class ListenFragment extends Fragment {
             if (position < rowAction.size()) {
                 rowAction.get(position).run();
             }
+        });
+        list.setOnItemLongClickListener((p, v, position, id) -> {
+            if (position < myShows.size() && showingMyList) {
+                final ListenStore.Show show = myShows.get(position);
+                store.removeShow(show.rssUrl);
+                Feedback.tap(v);
+                showMyList();
+                status.setText("Removed " + show.title);
+                return true;
+            }
+            return false;
         });
         root.addView(list, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -207,6 +241,13 @@ public class ListenFragment extends Fragment {
     }
 
     @Override
+    public void onDestroyView() {
+        loadId++; // drop any load still in flight
+        handler.removeCallbacksAndMessages(null);
+        super.onDestroyView();
+    }
+
+    @Override
     public void onStop() {
         handler.removeCallbacks(ticker);
         if (bound) {
@@ -241,6 +282,7 @@ public class ListenFragment extends Fragment {
     }
 
     private void setRows(final List<String> texts, final List<Runnable> actions) {
+        showingMyList = false;
         rowText.clear();
         rowText.addAll(texts);
         rowAction.clear();
@@ -251,14 +293,16 @@ public class ListenFragment extends Fragment {
     private void showMyList() {
         final List<String> texts = new ArrayList<>();
         final List<Runnable> actions = new ArrayList<>();
-        for (final ListenStore.Show show : store.shows()) {
+        myShows = store.shows();
+        for (final ListenStore.Show show : myShows) {
             texts.add(show.title);
             actions.add(() -> openShow(show.title, show.rssUrl));
         }
         setRows(texts, actions);
+        showingMyList = true;
         status.setText(texts.isEmpty()
                 ? "Nothing yet. Paste a podcast link above, or find a free audiobook."
-                : "Your podcasts and audiobooks");
+                : "Your podcasts and audiobooks (long-press to remove)");
     }
 
     private void addPodcast() {
@@ -273,19 +317,31 @@ public class ListenFragment extends Fragment {
     // Loads a feed and lists its episodes; the show is saved once it loads.
     private void openShow(@Nullable final String knownTitle, final String rssUrl) {
         status.setText("Loading...");
+        final int id = ++loadId;
         new Thread(() -> {
             try {
-                final RssFeed feed = RssFeed.parse(open(rssUrl));
+                final RssFeed feed = loadFeed(rssUrl);
                 final String title = feed.title.isEmpty() && knownTitle != null
                         ? knownTitle : feed.title;
-                handler.post(() -> showEpisodes(title, rssUrl, feed));
+                // Read saved positions here, off the main thread, in one pass.
+                final Map<String, Long> positions = store.positions();
+                handler.post(() -> {
+                    if (id == loadId && isAdded()) {
+                        showEpisodes(title, rssUrl, feed, positions);
+                    }
+                });
             } catch (final Exception e) {
-                handler.post(() -> status.setText("Could not read that feed."));
+                handler.post(() -> {
+                    if (id == loadId && isAdded()) {
+                        status.setText("Could not read that feed.");
+                    }
+                });
             }
         }).start();
     }
 
-    private void showEpisodes(final String title, final String rssUrl, final RssFeed feed) {
+    private void showEpisodes(final String title, final String rssUrl, final RssFeed feed,
+                              final Map<String, Long> positions) {
         if (!isAdded()) {
             return;
         }
@@ -294,7 +350,8 @@ public class ListenFragment extends Fragment {
         final List<String> texts = new ArrayList<>();
         final List<Runnable> actions = new ArrayList<>();
         for (final RssFeed.Episode e : feed.episodes) {
-            final long resume = store.position(e.audioUrl) / 1000;
+            final Long saved = positions.get(e.audioUrl);
+            final long resume = (saved == null ? 0L : saved) / 1000;
             texts.add(e.title + (resume > 30 ? "  (resume " + resume / 60 + " min)" : ""));
             actions.add(() -> {
                 nowPlaying.setText(e.title);
@@ -314,6 +371,7 @@ public class ListenFragment extends Fragment {
             return;
         }
         status.setText("Searching LibriVox...");
+        final int id = ++loadId;
         new Thread(() -> {
             try {
                 final String api = "https://librivox.org/api/feed/audiobooks?format=json&limit=25"
@@ -331,24 +389,64 @@ public class ListenFragment extends Fragment {
                     }
                 }
                 handler.post(() -> {
-                    if (isAdded()) {
+                    if (isAdded() && id == loadId) {
                         setRows(texts, actions);
                         status.setText(texts.isEmpty()
                                 ? "No audiobooks found." : "Tap a book to open it");
                     }
                 });
             } catch (final Exception e) {
-                handler.post(() -> status.setText("The audiobook search is not reachable."));
+                handler.post(() -> {
+                    if (isAdded() && id == loadId) {
+                        status.setText("The audiobook search is not reachable.");
+                    }
+                });
             }
         }).start();
     }
 
+    private static RssFeed loadFeed(final String rssUrl) throws Exception {
+        synchronized (FEED_CACHE) {
+            final CachedFeed cached = FEED_CACHE.get(rssUrl);
+            if (cached != null && System.currentTimeMillis() - cached.time < FEED_TTL_MS) {
+                return cached.feed;
+            }
+        }
+        try (InputStream in = open(rssUrl)) {
+            final RssFeed feed = RssFeed.parse(in);
+            synchronized (FEED_CACHE) {
+                if (FEED_CACHE.size() > 20) {
+                    FEED_CACHE.clear();
+                }
+                FEED_CACHE.put(rssUrl, new CachedFeed(feed));
+            }
+            return feed;
+        }
+    }
+
+    // Follows redirects by hand, including http to https which HttpURLConnection will not do.
     private static InputStream open(final String address) throws Exception {
-        final HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
-        c.setConnectTimeout(15_000);
-        c.setReadTimeout(20_000);
-        c.setRequestProperty("User-Agent", "Prism");
-        return c.getInputStream();
+        String target = address;
+        for (int hops = 0; hops < 5; hops++) {
+            final HttpURLConnection c = (HttpURLConnection) new URL(target).openConnection();
+            c.setConnectTimeout(15_000);
+            c.setReadTimeout(20_000);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent", "Prism");
+            final int code = c.getResponseCode();
+            final String location = c.getHeaderField("Location");
+            if (code >= 300 && code < 400 && location != null) {
+                target = new URL(new URL(target), location).toString();
+                c.disconnect();
+                continue;
+            }
+            if (code >= 400) {
+                c.disconnect();
+                throw new IOException("HTTP " + code);
+            }
+            return c.getInputStream();
+        }
+        throw new IOException("Too many redirects");
     }
 
     private static String readAll(final InputStream in) {

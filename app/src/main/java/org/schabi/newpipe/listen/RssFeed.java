@@ -71,7 +71,11 @@ public final class RssFeed {
         }
         final Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(new ByteArrayInputStream(bytes));
-        final Element channel = (Element) doc.getElementsByTagName("channel").item(0);
+        final Node channelNode = doc.getElementsByTagName("channel").item(0);
+        if (!(channelNode instanceof Element)) {
+            throw new IOException("Not a podcast feed");
+        }
+        final Element channel = (Element) channelNode;
         final String title = childText(channel, "title");
         String image = null;
         final NodeList images = channel.getElementsByTagName("itunes:image");

@@ -7,7 +7,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Remembers the podcasts and audiobooks you added and where you stopped in each episode.
@@ -85,6 +88,26 @@ public final class ListenStore {
         } catch (final Exception e) {
             return 0L;
         }
+    }
+
+    /**
+     * All saved positions parsed once, so a long episode list needs one read, not one per row.
+     *
+     * @return saved positions in milliseconds, keyed by audio link
+     */
+    public Map<String, Long> positions() {
+        final Map<String, Long> out = new HashMap<>();
+        try {
+            final JSONObject all = new JSONObject(prefs.getString(POSITIONS, "{}"));
+            final Iterator<String> keys = all.keys();
+            while (keys.hasNext()) {
+                final String key = keys.next();
+                out.put(key, all.optLong(key, 0L));
+            }
+        } catch (final Exception ignored) {
+            // A damaged list is treated as empty.
+        }
+        return out;
     }
 
     public void savePosition(final String audioUrl, final long millis) {
