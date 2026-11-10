@@ -85,6 +85,25 @@ class MainPlayerGestureListener(
         speedBeforeHold = null
         // Set on the ExoPlayer itself, so the speed the user chose in the menu is untouched.
         player.exoPlayer?.playbackParameters = before
+        if (DEBUG) {
+            // Measures what the speed really is after the finger lifts.
+            val exo = player.exoPlayer
+            val startPos = exo?.currentPosition ?: 0L
+            val startClock = android.os.SystemClock.elapsedRealtime()
+            Log.d(
+                TAG,
+                "hold 2x released: speed set to ${exo?.playbackParameters?.speed}, " +
+                    "wanted ${before.speed}"
+            )
+            binding.root.postDelayed({
+                val e = player.exoPlayer
+                if (e != null && e.isPlaying) {
+                    val moved = e.currentPosition - startPos
+                    val clock = android.os.SystemClock.elapsedRealtime() - startClock
+                    Log.d(TAG, "after release: media moved $moved ms in $clock ms")
+                }
+            }, 3000)
+        }
     }
 
     override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
