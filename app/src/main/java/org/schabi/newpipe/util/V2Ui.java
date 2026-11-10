@@ -160,4 +160,16 @@ public final class V2Ui {
             view.setLayoutParams(params);
         }
     }
+
+    /** Clips a view to rounded corners of the given radius in dp. */
+    public static void round(final View view, final float radiusDp) {
+        final float radius = radiusDp * view.getResources().getDisplayMetrics().density;
+        view.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(final View v, final android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius);
+            }
+        });
+        view.setClipToOutline(true);
+    }
 }
