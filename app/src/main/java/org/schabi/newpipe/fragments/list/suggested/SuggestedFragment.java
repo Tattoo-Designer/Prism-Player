@@ -306,40 +306,61 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             }
         }
         // Trending music from the other built-in services, mixed in below.
-        final List<InfoItem> extras = new ArrayList<>();
+        // The five requests are independent, so they run side by side instead of one after the
+        // other.
+        final List<InfoItem> extras = Collections.synchronizedList(new ArrayList<>());
+        final List<Runnable> extraTasks = new ArrayList<>();
         for (final StreamingService service : new StreamingService[] {
                 ServiceList.SoundCloud, ServiceList.Bandcamp, ServiceList.PeerTube}) {
-            try {
-                final KioskInfo kiosk = KioskInfo.getInfo(service,
-                        service.getKioskList().getDefaultKioskExtractor().getUrl());
-                for (final InfoItem item : kiosk.getRelatedItems()) {
-                    if (item instanceof StreamInfoItem) {
-                        extras.add(item);
+            extraTasks.add(() -> {
+                try {
+                    final KioskInfo kiosk = KioskInfo.getInfo(service,
+                            service.getKioskList().getDefaultKioskExtractor().getUrl());
+                    for (final InfoItem item : kiosk.getRelatedItems()) {
+                        if (item instanceof StreamInfoItem) {
+                            extras.add(item);
+                        }
                     }
+                } catch (final Exception ignored) {
+                    // That service is unavailable right now; the rest still shows.
                 }
-            } catch (final Exception ignored) {
-                // That service is unavailable right now; the rest still shows.
-            }
+            });
         }
         // Podcast episodes found by searching, tagged so the Podcasts chip can pick them out.
         for (final StreamingService service : new StreamingService[] {
                 ServiceList.YouTube, ServiceList.SoundCloud}) {
-            try {
-                final org.schabi.newpipe.extractor.search.SearchInfo search =
-                        org.schabi.newpipe.extractor.search.SearchInfo.getInfo(service,
-                                service.getSearchQHFactory().fromQuery("podcast full episode"));
-                int taken = 0;
-                for (final InfoItem item : search.getRelatedItems()) {
-                    if (item instanceof StreamInfoItem && !watched.contains(item.getUrl())
-                            && taken++ < 12) {
-                        PODCAST_URLS.add(item.getUrl());
-                        extras.add(item);
+            extraTasks.add(() -> {
+                try {
+                    final org.schabi.newpipe.extractor.search.SearchInfo search =
+                            org.schabi.newpipe.extractor.search.SearchInfo.getInfo(service,
+                                    service.getSearchQHFactory()
+                                            .fromQuery("podcast full episode"));
+                    int taken = 0;
+                    for (final InfoItem item : search.getRelatedItems()) {
+                        if (item instanceof StreamInfoItem && !watched.contains(item.getUrl())
+                                && taken++ < 12) {
+                            PODCAST_URLS.add(item.getUrl());
+                            extras.add(item);
+                        }
                     }
+                } catch (final Exception ignored) {
+                    // Search is unavailable; the Podcasts chip stays empty.
                 }
+            });
+        }
+        final ExecutorService extraPool = Executors.newFixedThreadPool(extraTasks.size());
+        final List<Future<?>> extraFutures = new ArrayList<>();
+        for (final Runnable task : extraTasks) {
+            extraFutures.add(extraPool.submit(task));
+        }
+        for (final Future<?> future : extraFutures) {
+            try {
+                future.get(25, TimeUnit.SECONDS);
             } catch (final Exception ignored) {
-                // Search is unavailable; the Podcasts chip stays empty.
+                // A slow source is dropped; the others still show.
             }
         }
+        extraPool.shutdownNow();
         // Livestreams go to the back; the order within each group is kept.
         final List<InfoItem> ordered = new ArrayList<>(resume);
         final List<InfoItem> live = new ArrayList<>();
@@ -467,7 +488,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                     typeFilter = value;
                 }
                 fillChipRow(row, labels, values, source);
-                reloadContent();
+                // The filters apply to the cached result, so no new network round is needed.
+                startLoading(false);
             }));
         }
     }
