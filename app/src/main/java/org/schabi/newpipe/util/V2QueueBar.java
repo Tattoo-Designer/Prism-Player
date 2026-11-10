@@ -83,8 +83,13 @@ public final class V2QueueBar {
         final FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM);
+        // Above the dock, and above the mini player when one sits on the dock.
+        final boolean miniPlayerShown =
+                org.schabi.newpipe.fragments.detail.VideoDetailFragment.getCapSlotHeight() > 0;
+        final int miniPlayer = miniPlayerShown
+                ? activity.getResources().getDimensionPixelSize(R.dimen.mini_player_height) : 0;
         params.setMargins(V2Ui.dp(activity, 16), 0, V2Ui.dp(activity, 16),
-                V2Ui.dp(activity, 96) + MainActivity.getNavigationBarInset());
+                V2Ui.dp(activity, 96) + MainActivity.getNavigationBarInset() + miniPlayer);
         content.addView(bar, params);
         current = bar;
         addToEndPending = addToEnd;

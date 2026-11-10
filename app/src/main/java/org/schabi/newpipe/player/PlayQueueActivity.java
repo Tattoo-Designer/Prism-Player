@@ -95,8 +95,61 @@ public final class PlayQueueActivity extends AppCompatActivity
             getSupportActionBar().setTitle(R.string.title_activity_play_queue);
         }
 
+        if (ThemeHelper.isVitaPaletteActive(this)) {
+            applyV2Look();
+        }
+
         serviceConnection = getServiceConnection();
         bind();
+    }
+
+    /** Prism v2 look for the queue page: ground, a Space Grotesk title, lilac controls. */
+    private void applyV2Look() {
+        final int ground = getResources().getColor(R.color.v2_ground, getTheme());
+        final int text = getResources().getColor(R.color.v2_text, getTheme());
+        final int accent = getResources().getColor(R.color.v2_accent, getTheme());
+        final int dim = getResources().getColor(R.color.v2_text_dim, getTheme());
+
+        getWindow().setBackgroundDrawableResource(R.color.v2_ground);
+        getWindow().setStatusBarColor(ground);
+        getWindow().setNavigationBarColor(
+                getResources().getColor(R.color.v2_surface, getTheme()));
+        queueControlBinding.appbar.setBackgroundColor(ground);
+        queueControlBinding.toolbar.setBackgroundColor(ground);
+        queueControlBinding.mainContent.setBackgroundColor(ground);
+        // The title text is made after the toolbar is laid out, so it is styled then.
+        queueControlBinding.toolbar.post(() -> {
+            for (int i = 0; i < queueControlBinding.toolbar.getChildCount(); i++) {
+                final View child = queueControlBinding.toolbar.getChildAt(i);
+                if (child instanceof android.widget.TextView) {
+                    final android.widget.TextView title = (android.widget.TextView) child;
+                    title.setTypeface(org.schabi.newpipe.util.V2Ui.headingFace(this));
+                    title.setTextSize(22);
+                    title.setTextColor(text);
+                }
+            }
+        });
+
+        final android.content.res.ColorStateList accentTint =
+                android.content.res.ColorStateList.valueOf(accent);
+        queueControlBinding.seekBar.setProgressTintList(accentTint);
+        queueControlBinding.seekBar.setThumbTintList(accentTint);
+        queueControlBinding.currentTime.setTextColor(dim);
+        queueControlBinding.endTime.setTextColor(dim);
+        queueControlBinding.songName.setTextColor(text);
+        queueControlBinding.artistName.setTextColor(dim);
+        queueControlBinding.queueTotalDuration.setTextColor(dim);
+        for (final android.widget.ImageButton button : new android.widget.ImageButton[] {
+                queueControlBinding.controlBackward, queueControlBinding.controlFastRewind,
+                queueControlBinding.controlFastForward, queueControlBinding.controlForward}) {
+            androidx.core.widget.ImageViewCompat.setImageTintList(button,
+                    android.content.res.ColorStateList.valueOf(text));
+        }
+        for (final android.widget.ImageButton button : new android.widget.ImageButton[] {
+                queueControlBinding.controlPlayPause, queueControlBinding.controlRepeat,
+                queueControlBinding.controlShuffle}) {
+            androidx.core.widget.ImageViewCompat.setImageTintList(button, accentTint);
+        }
     }
 
     @Override
