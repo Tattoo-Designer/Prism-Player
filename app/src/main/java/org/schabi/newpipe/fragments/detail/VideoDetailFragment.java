@@ -2939,16 +2939,12 @@ public final class VideoDetailFragment
                 final int size = Math.min(view.getWidth(), view.getHeight());
                 final int left = (view.getWidth() - size) / 2;
                 final int top = (view.getHeight() - size) / 2;
-                outline.setOval(left, top, left + size, top + size);
+                outline.setRoundRect(left, top, left + size, top + size,
+                        28 * view.getResources().getDisplayMetrics().density);
             }
         });
         art.setClipToOutline(true);
         art.invalidateOutline();
-        discSpin = android.animation.ObjectAnimator.ofFloat(art, View.ROTATION, 0f, 360f);
-        discSpin.setDuration(14000);
-        discSpin.setInterpolator(new android.view.animation.LinearInterpolator());
-        discSpin.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        discSpin.start();
     }
 
     /**
