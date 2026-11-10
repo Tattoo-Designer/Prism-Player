@@ -127,7 +127,11 @@ public final class ListenService extends Service {
                 sleepRunnable.run();
                 return;
             }
-            player.setVolume(Math.min(1f, (float) left / FADE_MS));
+            final float volume = Math.min(1f, (float) left / FADE_MS);
+            player.setVolume(volume);
+            if (org.schabi.newpipe.BuildConfig.DEBUG) {
+                android.util.Log.d("ListenSleep", "fade volume=" + volume + " left=" + left);
+            }
             handler.postDelayed(this, FADE_STEP_MS);
         }
     };
@@ -140,6 +144,9 @@ public final class ListenService extends Service {
                 player.pause();
                 // Back to full volume for the next time it is played.
                 player.setVolume(1f);
+                if (org.schabi.newpipe.BuildConfig.DEBUG) {
+                    android.util.Log.d("ListenSleep", "paused, volume restored to 1");
+                }
             }
         }
     };

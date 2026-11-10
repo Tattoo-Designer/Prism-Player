@@ -295,7 +295,9 @@ public class ListenFragment extends Fragment {
         return b;
     }
 
-    private static final int[] SLEEP_MINUTES = {0, 15, 30, 60, -1};
+    // The 1 minute step exists in debug builds only, so the fade can be checked quickly.
+    private static final int[] SLEEP_MINUTES = org.schabi.newpipe.BuildConfig.DEBUG
+            ? new int[] {0, 1, 15, 30, 60, -1} : new int[] {0, 15, 30, 60, -1};
 
     /** Cycles the sleep timer: off, 15, 30 and 60 minutes, end of the chapter. */
     private void nextSleep() {
