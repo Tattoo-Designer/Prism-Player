@@ -207,10 +207,69 @@ public class SearchHomeFragment extends Fragment {
                     for (final String text : shown) {
                         content.addView(suggestionRow(text), V2Ui.matchWrap());
                     }
+                    loadMatches(typed);
                 }, error -> {
                     content.removeAllViews();
                     content.addView(suggestionRow(typed), V2Ui.matchWrap());
                 }));
+    }
+
+    /**
+     * Adds rows with thumbnails under the text suggestions: videos from the history that match
+     * what is typed, then the top results of a quick search. It waits for a short pause in
+     * typing and runs off the main thread, so typing is never held up, and it is dropped as
+     * soon as the text changes.
+     */
+    private void loadMatches(final String typed) {
+        final Context context = requireContext().getApplicationContext();
+        final int serviceId = ServiceHelper.getSelectedServiceId(context);
+        disposables.add(io.reactivex.rxjava3.core.Single
+                .timer(450, java.util.concurrent.TimeUnit.MILLISECONDS, Schedulers.io())
+                .map(tick -> {
+                    final List<StreamInfoItem> found = new ArrayList<>();
+                    final java.util.Set<String> seen = new java.util.HashSet<>();
+                    final String needle = typed.toLowerCase(java.util.Locale.ROOT);
+                    for (final StreamStatisticsEntry entry : new HistoryRecordManager(context)
+                            .getStreamStatistics().firstOrError().blockingGet()) {
+                        final StreamInfoItem item = entry.toStreamInfoItem();
+                        if (found.size() < 2 && item.getName() != null
+                                && item.getName().toLowerCase(java.util.Locale.ROOT)
+                                .contains(needle) && seen.add(item.getUrl())) {
+                            found.add(item);
+                        }
+                    }
+                    try {
+                        final StreamingService service = NewPipe.getService(serviceId);
+                        final org.schabi.newpipe.extractor.search.SearchInfo info =
+                                org.schabi.newpipe.extractor.search.SearchInfo.getInfo(service,
+                                        service.getSearchQHFactory().fromQuery(typed));
+                        int taken = 0;
+                        for (final org.schabi.newpipe.extractor.InfoItem item
+                                : info.getRelatedItems()) {
+                            if (item instanceof StreamInfoItem && taken < 3
+                                    && seen.add(item.getUrl())) {
+                                found.add((StreamInfoItem) item);
+                                taken++;
+                            }
+                        }
+                    } catch (final Exception ignored) {
+                        // No quick results; the history matches and the text rows remain.
+                    }
+                    return found;
+                })
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(found -> {
+                    if (!isAdded() || found.isEmpty()
+                            || !typed.equals(field.getText().toString().trim())) {
+                        return;
+                    }
+                    final TextView title = V2Ui.heading(requireContext(), "Matches", 16);
+                    content.addView(title, V2Ui.matchWrap());
+                    V2Ui.margins(title, 0, 14, 0, 4);
+                    for (final StreamInfoItem item : found) {
+                        content.addView(videoRow(item), V2Ui.matchWrap());
+                    }
+                }, error -> { }));
     }
 
     private View suggestionRow(final String text) {
