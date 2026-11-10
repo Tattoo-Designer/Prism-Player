@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icon for Android 7 and older, which have no adaptive icons -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="18dp" />
+            <gradient
+                android:angle="315"
+                android:startColor="#FF7C6BFF"
+                android:centerColor="#FFFF8FB1"
+                android:endColor="#FFFFB86B" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/ic_prism_foreground" />
+</layer-list>

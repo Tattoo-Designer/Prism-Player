@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer: the system splash screen, in the v2 colours -->
+<resources>
+    <style name="Base.OpeningTheme" parent="Base.V21.OpeningTheme">
+        <item name="android:navigationBarColor">@color/v2_ground</item>
+        <item name="android:windowSplashScreenBackground">@color/v2_ground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_prism_splash</item>
+        <item name="android:windowSplashScreenAnimationDuration">300</item>
+    </style>
+</resources>

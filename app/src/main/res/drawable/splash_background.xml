@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Cold start before Android 12: the v2 ground with the Prism mark in the middle -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <item android:drawable="@drawable/ic_vitatube_background" />
-
+    <item android:drawable="@color/v2_ground" />
     <item
-        android:drawable="@drawable/ic_vitatube_foreground"
+        android:drawable="@drawable/ic_prism_mark"
         android:gravity="center"
-        android:height="200dp"
-        android:width="200dp" />
+        android:height="88dp"
+        android:width="88dp" />
 </layer-list>

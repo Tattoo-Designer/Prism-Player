@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Splash mark: the triangle, and a spectrum line leaving its right side (288dp canvas) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <path
+        android:name="triangle"
+        android:pathData="M144,98 L194,186 L94,186 Z"
+        android:strokeColor="#FFB9A6FF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="8" />
+    <path
+        android:name="line"
+        android:pathData="M169,142 L238,142"
+        android:strokeLineCap="round"
+        android:strokeWidth="6">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="169"
+                android:startY="142"
+                android:endX="238"
+                android:endY="142"
+                android:type="linear">
+                <item android:color="#FF7C6BFF" android:offset="0" />
+                <item android:color="#FFC77DFF" android:offset="0.35" />
+                <item android:color="#FFFF8FB1" android:offset="0.7" />
+                <item android:color="#FFFFB86B" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

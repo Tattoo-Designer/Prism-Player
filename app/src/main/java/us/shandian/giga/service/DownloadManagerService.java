@@ -150,7 +150,15 @@ public class DownloadManagerService extends Service {
                 openDownloadListIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT, false);
 
-        icLauncher = BitmapFactory.decodeResource(this.getResources(), R.mipmap.ic_launcher);
+        // The launcher icon is a vector now, so it is drawn into a bitmap for the notification.
+        final android.graphics.drawable.Drawable launcher =
+                androidx.core.content.ContextCompat.getDrawable(this, R.mipmap.ic_launcher);
+        if (launcher != null) {
+            icLauncher = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
+            final android.graphics.Canvas canvas = new android.graphics.Canvas(icLauncher);
+            launcher.setBounds(0, 0, 192, 192);
+            launcher.draw(canvas);
+        }
 
         Builder builder = new Builder(this, getString(R.string.notification_channel_id))
                 .setContentIntent(mOpenDownloadList)

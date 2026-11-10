@@ -71,6 +71,12 @@ public abstract class BaseStateFragment<I> extends BaseFragment implements ViewC
         emptyStateView = rootView.findViewById(R.id.empty_state_view);
         emptyStateMessageView = rootView.findViewById(R.id.empty_state_message);
         loadingProgressBar = rootView.findViewById(R.id.loading_progress_bar);
+        if (loadingProgressBar != null
+                && org.schabi.newpipe.util.ThemeHelper.isVitaPaletteActive(requireContext())) {
+            // Prism v2: the spinner is lilac.
+            loadingProgressBar.setIndeterminateTintList(android.content.res.ColorStateList
+                    .valueOf(getResources().getColor(R.color.v2_accent, null)));
+        }
         errorPanelHelper = new ErrorPanelHelper(this, rootView, this::onRetryButtonClicked);
     }
 
