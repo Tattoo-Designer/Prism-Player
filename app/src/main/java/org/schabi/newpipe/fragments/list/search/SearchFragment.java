@@ -1132,6 +1132,9 @@ public class SearchFragment extends BaseListFragment<SearchInfo, ListExtractor.I
             chip.setLayoutParams(lp);
             styleChip(chip, i == selectedChip);
             chip.setOnClickListener(v -> {
+                if (index == selectedChip) {
+                    return; // already showing this filter; do not search again
+                }
                 selectedChip = index;
                 contentFilter = CHIPS[index][1].isEmpty()
                         ? new String[0] : new String[]{CHIPS[index][1]};
@@ -1145,8 +1148,6 @@ public class SearchFragment extends BaseListFragment<SearchInfo, ListExtractor.I
             });
             row.addView(chip);
         }
-        Log.d(TAG, "setupFilterChips: chips=" + row.getChildCount() + " rowParent="
-                + row.getParent() + " visibility=" + row.getVisibility());
     }
 
     private void styleChip(final TextView chip, final boolean selected) {
