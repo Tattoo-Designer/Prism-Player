@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -23,12 +24,17 @@ import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.util.Feedback;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.ServiceHelper;
+import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.util.V2Ui;
+import org.schabi.newpipe.util.image.CoilHelper;
 
 /**
  * Library tab: Feed, Subscriptions, Live, Playlists, Downloads and History in one place.
  */
 public class LibraryFragment extends Fragment {
+    private final io.reactivex.rxjava3.disposables.CompositeDisposable disposables =
+            new io.reactivex.rxjava3.disposables.CompositeDisposable();
+    private LinearLayout content;
     @Nullable
     @Override
     public View onCreateView(@NonNull final LayoutInflater inflater,
@@ -66,7 +72,183 @@ public class LibraryFragment extends Fragment {
                 () -> NavigationHelper.openDownloads(requireActivity()));
         addCard(grid, R.drawable.ic_history, "History", "Pick up where you left off",
                 () -> NavigationHelper.openStatisticFragment(fm()));
+        content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        root.addView(content, V2Ui.matchWrap());
         return scroll;
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        loadContent();
+    }
+
+    @Override
+    public void onDestroyView() {
+        disposables.clear();
+        super.onDestroyView();
+    }
+
+    /** Fills the lower part: new videos from subscriptions and the last watched videos. */
+    private void loadContent() {
+        if (content == null) {
+            return;
+        }
+        final Context context = requireContext().getApplicationContext();
+        disposables.clear();
+        disposables.add(io.reactivex.rxjava3.core.Single.fromCallable(() -> {
+            final java.util.List<StreamInfoItem> fresh = new java.util.ArrayList<>();
+            try {
+                final java.util.List<org.schabi.newpipe.database.stream.StreamWithState> feed =
+                        new org.schabi.newpipe.local.feed.FeedDatabaseManager(context)
+                                .getStreams(org.schabi.newpipe.database.feed.model
+                                        .FeedGroupEntity.GROUP_ALL_ID, false, true, false)
+                                .blockingGet();
+                for (final org.schabi.newpipe.database.stream.StreamWithState entry : feed) {
+                    if (fresh.size() < 8) {
+                        fresh.add(entry.getStream().toStreamInfoItem());
+                    }
+                }
+            } catch (final Exception ignored) {
+                // No subscriptions yet; that section stays empty.
+            }
+            final java.util.List<org.schabi.newpipe.database.stream.StreamStatisticsEntry>
+                    history = new java.util.ArrayList<>(
+                    new org.schabi.newpipe.local.history.HistoryRecordManager(context)
+                            .getStreamStatistics().firstOrError().blockingGet());
+            history.sort((a, b) -> b.getLatestAccessDate().compareTo(a.getLatestAccessDate()));
+            final java.util.List<StreamInfoItem> recent = new java.util.ArrayList<>();
+            for (int i = 0; i < Math.min(4, history.size()); i++) {
+                recent.add(history.get(i).toStreamInfoItem());
+            }
+            return new java.util.List[] {fresh, recent};
+        }).subscribeOn(io.reactivex.rxjava3.schedulers.Schedulers.io())
+                .observeOn(io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
+                        .mainThread())
+                .subscribe(lists -> {
+                    if (!isAdded()) {
+                        return;
+                    }
+                    @SuppressWarnings("unchecked")
+                    final java.util.List<StreamInfoItem> fresh =
+                            (java.util.List<StreamInfoItem>) lists[0];
+                    @SuppressWarnings("unchecked")
+                    final java.util.List<StreamInfoItem> recent =
+                            (java.util.List<StreamInfoItem>) lists[1];
+                    showContent(fresh, recent);
+                }, error -> { }));
+    }
+
+    private void showContent(final java.util.List<StreamInfoItem> fresh,
+                             final java.util.List<StreamInfoItem> recent) {
+        final Context context = requireContext();
+        content.removeAllViews();
+
+        if (!fresh.isEmpty()) {
+            content.addView(sectionHeader("New from subscriptions", "See all",
+                    () -> NavigationHelper.openFeedFragment(fm())), V2Ui.matchWrap());
+            final android.widget.HorizontalScrollView scroller =
+                    new android.widget.HorizontalScrollView(context);
+            scroller.setHorizontalScrollBarEnabled(false);
+            final LinearLayout row = new LinearLayout(context);
+            scroller.addView(row);
+            for (final StreamInfoItem item : fresh) {
+                final LinearLayout card = new LinearLayout(context);
+                card.setOrientation(LinearLayout.VERTICAL);
+                final FrameLayout frame = new FrameLayout(context);
+                frame.setBackgroundColor(V2Ui.color(context, R.color.v2_surface_high));
+                V2Ui.round(frame, 14);
+                final ImageView image = new ImageView(context);
+                image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                image.setContentDescription(item.getName());
+                CoilHelper.INSTANCE.loadThumbnail(image, item.getThumbnails());
+                frame.addView(image, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
+                card.addView(frame, new LinearLayout.LayoutParams(V2Ui.dp(context, 200),
+                        V2Ui.dp(context, 112)));
+                final TextView name = V2Ui.heading(context, item.getName(), 13);
+                name.setMaxLines(2);
+                name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                card.addView(name, new LinearLayout.LayoutParams(V2Ui.dp(context, 200),
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+                V2Ui.margins(name, 0, 8, 0, 0);
+                final String who = item.getUploaderName() == null ? "" : item.getUploaderName();
+                final TextView meta = V2Ui.body(context, who, 12, R.color.v2_text_dim);
+                meta.setSingleLine(true);
+                card.addView(meta, V2Ui.matchWrap());
+                card.setOnClickListener(v -> openVideo(v, item));
+                final LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                params.setMarginEnd(V2Ui.dp(context, 12));
+                row.addView(card, params);
+            }
+            content.addView(scroller, V2Ui.matchWrap());
+        }
+
+        if (!recent.isEmpty()) {
+            content.addView(sectionHeader("History", "See all",
+                    () -> NavigationHelper.openStatisticFragment(fm())), V2Ui.matchWrap());
+            for (final StreamInfoItem item : recent) {
+                final LinearLayout row = new LinearLayout(context);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                row.setPadding(0, V2Ui.dp(context, 6), 0, V2Ui.dp(context, 6));
+                final FrameLayout frame = new FrameLayout(context);
+                frame.setBackgroundColor(V2Ui.color(context, R.color.v2_surface_high));
+                V2Ui.round(frame, 10);
+                final ImageView image = new ImageView(context);
+                image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                image.setContentDescription(item.getName());
+                CoilHelper.INSTANCE.loadThumbnail(image, item.getThumbnails());
+                frame.addView(image, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT));
+                row.addView(frame, new LinearLayout.LayoutParams(V2Ui.dp(context, 96),
+                        V2Ui.dp(context, 54)));
+                final LinearLayout texts = new LinearLayout(context);
+                texts.setOrientation(LinearLayout.VERTICAL);
+                final TextView name = V2Ui.heading(context, item.getName(), 14);
+                name.setMaxLines(2);
+                name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                texts.addView(name, V2Ui.matchWrap());
+                final String who = item.getUploaderName() == null ? "" : item.getUploaderName();
+                texts.addView(V2Ui.body(context, who, 12, R.color.v2_text_dim),
+                        V2Ui.matchWrap());
+                final LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                textParams.setMarginStart(V2Ui.dp(context, 12));
+                row.addView(texts, textParams);
+                row.setOnClickListener(v -> openVideo(v, item));
+                content.addView(row, V2Ui.matchWrap());
+            }
+        }
+    }
+
+    private View sectionHeader(final String title, final String action,
+                               final Runnable onAction) {
+        final Context context = requireContext();
+        final LinearLayout header = new LinearLayout(context);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        header.setPadding(0, V2Ui.dp(context, 22), 0, V2Ui.dp(context, 8));
+        header.addView(V2Ui.heading(context, title, 18), new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView link = V2Ui.body(context, action, 13, R.color.v2_accent);
+        link.setMinHeight(V2Ui.dp(context, 44));
+        link.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        link.setOnClickListener(v -> {
+            Feedback.tap(v);
+            onAction.run();
+        });
+        header.addView(link);
+        return header;
+    }
+
+    private void openVideo(final View view, final StreamInfoItem item) {
+        Feedback.tap(view);
+        NavigationHelper.openVideoDetailFragment(requireContext(), fm(), item.getServiceId(),
+                item.getUrl(), item.getName(), null, false);
     }
 
     private FragmentManager fm() {
