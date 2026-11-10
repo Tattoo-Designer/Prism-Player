@@ -35,6 +35,9 @@ public class LibraryFragment extends Fragment {
     private final io.reactivex.rxjava3.disposables.CompositeDisposable disposables =
             new io.reactivex.rxjava3.disposables.CompositeDisposable();
     private LinearLayout content;
+    private TextView subscriptionsHint;
+    private TextView playlistsHint;
+    private TextView downloadsHint;
     @Nullable
     @Override
     public View onCreateView(@NonNull final LayoutInflater inflater,
@@ -63,12 +66,14 @@ public class LibraryFragment extends Fragment {
 
         addCard(grid, R.drawable.ic_subscriptions, "Feed", "Latest from your channels",
                 () -> NavigationHelper.openFeedFragment(fm()));
-        addCard(grid, R.drawable.ic_tv, "Subscriptions", "Channels you follow",
+        subscriptionsHint = addCard(grid, R.drawable.ic_tv, "Subscriptions",
+                "Channels you follow",
                 () -> NavigationHelper.openSubscriptionFragment(fm()));
         addCard(grid, R.drawable.ic_whatshot, "Live", "Streams happening now", this::openLive);
-        addCard(grid, R.drawable.ic_bookmark, "Playlists", "Your saved lists",
+        playlistsHint = addCard(grid, R.drawable.ic_bookmark, "Playlists", "Your saved lists",
                 () -> NavigationHelper.openBookmarksFragment(fm()));
-        addCard(grid, R.drawable.ic_file_download, "Downloads", "Saved on this phone",
+        downloadsHint = addCard(grid, R.drawable.ic_file_download, "Downloads",
+                "Saved on this phone",
                 () -> NavigationHelper.openDownloads(requireActivity()));
         addCard(grid, R.drawable.ic_history, "History", "Pick up where you left off",
                 () -> NavigationHelper.openStatisticFragment(fm()));
@@ -122,7 +127,8 @@ public class LibraryFragment extends Fragment {
             for (int i = 0; i < Math.min(4, history.size()); i++) {
                 recent.add(history.get(i).toStreamInfoItem());
             }
-            return new java.util.List[] {fresh, recent};
+            final long[] counts = counts(context);
+            return new Object[] {fresh, recent, counts};
         }).subscribeOn(io.reactivex.rxjava3.schedulers.Schedulers.io())
                 .observeOn(io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
                         .mainThread())
@@ -136,8 +142,43 @@ public class LibraryFragment extends Fragment {
                     @SuppressWarnings("unchecked")
                     final java.util.List<StreamInfoItem> recent =
                             (java.util.List<StreamInfoItem>) lists[1];
+                    showCounts((long[]) lists[2]);
                     showContent(fresh, recent);
                 }, error -> { }));
+    }
+
+    /** Subscriptions, saved playlists and finished downloads, read from the existing stores. */
+    private static long[] counts(final Context context) {
+        long subscriptions = -1;
+        long playlists = -1;
+        long downloads = -1;
+        try {
+            final org.schabi.newpipe.database.AppDatabase database =
+                    org.schabi.newpipe.NewPipeDatabase.getInstance(context);
+            subscriptions = database.subscriptionDAO().rowCount().blockingFirst();
+            playlists = database.playlistDAO().getCount().blockingFirst();
+        } catch (final Exception ignored) {
+            // A count that cannot be read keeps the card's plain description.
+        }
+        try {
+            downloads = new us.shandian.giga.get.sqlite.FinishedMissionStore(context)
+                    .loadFinishedMissions().size();
+        } catch (final Exception ignored) {
+            // Same for downloads.
+        }
+        return new long[] {subscriptions, playlists, downloads};
+    }
+
+    private void showCounts(final long[] counts) {
+        if (counts[0] >= 0) {
+            subscriptionsHint.setText(counts[0] + (counts[0] == 1 ? " channel" : " channels"));
+        }
+        if (counts[1] >= 0) {
+            playlistsHint.setText(counts[1] + " saved");
+        }
+        if (counts[2] >= 0) {
+            downloadsHint.setText(counts[2] + (counts[2] == 1 ? " file" : " files"));
+        }
     }
 
     private void showContent(final java.util.List<StreamInfoItem> fresh,
@@ -266,7 +307,7 @@ public class LibraryFragment extends Fragment {
         }
     }
 
-    private void addCard(final GridLayout grid, @DrawableRes final int icon, final String name,
+    private TextView addCard(final GridLayout grid, @DrawableRes final int icon, final String name,
                          final String hint, final Runnable action) {
         final Context context = grid.getContext();
         final LinearLayout card = V2Ui.card(context);
@@ -293,5 +334,6 @@ public class LibraryFragment extends Fragment {
         params.setMargins(V2Ui.dp(context, 5), V2Ui.dp(context, 5), V2Ui.dp(context, 5),
                 V2Ui.dp(context, 5));
         grid.addView(card, params);
+        return desc;
     }
 }
