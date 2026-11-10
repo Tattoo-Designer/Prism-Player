@@ -447,6 +447,10 @@ public final class VideoDetailFragment
             watchExtras.dispose();
             watchExtras = null;
         }
+        if (musicControls != null) {
+            musicControls.dispose();
+            musicControls = null;
+        }
         miniProgressHandler.removeCallbacks(miniProgressUpdate);
         binding = null;
     }
@@ -1722,6 +1726,10 @@ public final class VideoDetailFragment
                     ? R.drawable.vita_miniplayer_music_bg : R.drawable.vita_miniplayer_bg);
         }
         applyDiscLook(music);
+        if (musicControls != null) {
+            musicControls.setVisible(music && ThemeHelper.isVitaPaletteActive(requireContext()));
+        }
+        applyGlow(info);
 
         updateTabs(info);
 
@@ -2174,6 +2182,8 @@ public final class VideoDetailFragment
     //////////////////////////////////////////////////////////////////////////*/
 
     private WatchExtras watchExtras;
+    private MusicControls musicControls;
+    private int glowRequest;
 
     /** Prism v2 look for the title row and the action chips under the video. */
     private void styleWatchV2() {
@@ -2198,6 +2208,9 @@ public final class VideoDetailFragment
                 .indexOfChild(binding.detailControlPanel);
         binding.detailContentRootHiding.addView(watchExtras.subscribeRow(), panelIndex + 1);
         binding.detailContentRootHiding.addView(watchExtras.upNext(), panelIndex + 2);
+        // Music gets its own controls above the actions.
+        musicControls = new MusicControls(context, () -> player);
+        binding.detailContentRootHiding.addView(musicControls.view(), panelIndex);
 
         final int accent = getResources().getColor(R.color.v2_accent, null);
         binding.overlaySeekBar.setProgressTintList(
@@ -2217,6 +2230,26 @@ public final class VideoDetailFragment
                 action.setLayoutParams(params);
             }
         }
+    }
+
+    /** Fades a soft glow in the colour of the cover in behind the page. */
+    private void applyGlow(final StreamInfo info) {
+        if (binding == null || !ThemeHelper.isVitaPaletteActive(requireContext())) {
+            return;
+        }
+        final int request = ++glowRequest;
+        final Context context = requireContext();
+        AmbientGlow.findColor(context, info, color -> {
+            if (binding == null || request != glowRequest || !isAdded()) {
+                return;
+            }
+            final android.graphics.drawable.Drawable glow = AmbientGlow.glow(context, color);
+            sceneBackground = glow;
+            // While only the mini player bar shows, nothing may sit behind it.
+            if (binding.getRoot().getBackground() != null) {
+                binding.getRoot().setBackground(AmbientGlow.fadeIn(context, glow));
+            }
+        });
     }
 
     private void restoreVitaStatusBar() {
