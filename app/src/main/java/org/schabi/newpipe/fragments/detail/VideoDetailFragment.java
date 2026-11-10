@@ -752,6 +752,7 @@ public final class VideoDetailFragment
                             binding.tabAutoplayContainer.getLayoutParams();
             autoParams.setMargins(0, 0, 0, 0);
             binding.tabAutoplayContainer.setLayoutParams(autoParams);
+            styleWatchV2();
         }
 
         pageAdapter = new TabAdapter(getChildFragmentManager());
@@ -2164,6 +2165,37 @@ public final class VideoDetailFragment
     /*//////////////////////////////////////////////////////////////////////////
     // Player related utils
     //////////////////////////////////////////////////////////////////////////*/
+
+    /** Prism v2 look for the title row and the action chips under the video. */
+    private void styleWatchV2() {
+        final Context context = requireContext();
+        binding.detailVideoTitleView.setTypeface(
+                org.schabi.newpipe.util.V2Ui.headingFace(context));
+        binding.detailVideoTitleView.setTextSize(20);
+        binding.detailUploaderTextView.setTypeface(
+                org.schabi.newpipe.util.V2Ui.bodyBoldFace(context));
+        binding.detailViewCountView.setTypeface(
+                org.schabi.newpipe.util.V2Ui.bodyFace(context));
+        final android.widget.TextView[] actions = {binding.detailControlsPlaylistAppend,
+                binding.detailControlsBackground, binding.detailControlsPopup,
+                binding.detailControlsDownload};
+        final int accent = getResources().getColor(R.color.v2_accent, null);
+        final float dp = getResources().getDisplayMetrics().density;
+        for (final android.widget.TextView action : actions) {
+            action.setBackgroundResource(R.drawable.v2_action);
+            action.setTypeface(org.schabi.newpipe.util.V2Ui.bodyBoldFace(context));
+            action.setTextColor(getResources().getColor(R.color.v2_text, null));
+            androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(action,
+                    android.content.res.ColorStateList.valueOf(accent));
+            final ViewGroup.LayoutParams params = action.getLayoutParams();
+            if (params instanceof ViewGroup.MarginLayoutParams) {
+                ((ViewGroup.MarginLayoutParams) params).setMargins((int) (4 * dp), 0,
+                        (int) (4 * dp), 0);
+                params.height = (int) (68 * dp);
+                action.setLayoutParams(params);
+            }
+        }
+    }
 
     private void restoreVitaStatusBar() {
         if (activity != null && ThemeHelper.isVitaPaletteActive(activity)) {
