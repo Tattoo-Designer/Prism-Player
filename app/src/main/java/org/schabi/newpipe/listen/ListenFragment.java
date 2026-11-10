@@ -69,6 +69,7 @@ public class ListenFragment extends Fragment {
     private ListenStore store;
     private ListView list;
     private TextView status;
+    private LinearLayout continueHolder;
     private TextView nowPlaying;
     private SeekBar seek;
     private Button playPause;
@@ -135,11 +136,18 @@ public class ListenFragment extends Fragment {
         root.setPadding((int) (16 * d), (int) (12 * d), (int) (16 * d),
                 (int) (96 * d) + org.schabi.newpipe.MainActivity.getNavigationBarInset());
         root.setBackgroundColor(V2Ui.color(context, R.color.v2_ground));
+        final LinearLayout top = new LinearLayout(context);
+        top.setOrientation(LinearLayout.VERTICAL);
+        final android.widget.ScrollView topScroll = new android.widget.ScrollView(context);
+        topScroll.setVerticalScrollBarEnabled(false);
+        topScroll.addView(top, V2Ui.matchWrap());
+        root.addView(topScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        root.addView(V2Ui.heading(context, "Listen", 28), V2Ui.matchWrap());
+        top.addView(V2Ui.heading(context, "Listen", 28), V2Ui.matchWrap());
         final TextView sub = V2Ui.body(context, "Podcasts and audiobooks", 14,
                 R.color.v2_text_dim);
-        root.addView(sub, V2Ui.matchWrap());
+        top.addView(sub, V2Ui.matchWrap());
         V2Ui.margins(sub, 0, 2, 0, 12);
 
         input = new EditText(context);
@@ -152,19 +160,23 @@ public class ListenFragment extends Fragment {
         input.setMinHeight((int) (52 * d));
         input.setPadding((int) (20 * d), 0, (int) (20 * d), 0);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        root.addView(input, V2Ui.matchWrap());
+        top.addView(input, V2Ui.matchWrap());
 
         final LinearLayout buttons = new LinearLayout(context);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.addView(button("Add show", v -> addPodcast()));
         buttons.addView(button("Find books", v -> findBooks()));
         buttons.addView(button("My list", v -> showMyList()));
-        root.addView(buttons, V2Ui.matchWrap());
+        top.addView(buttons, V2Ui.matchWrap());
         V2Ui.margins(buttons, 0, 8, 0, 0);
+
+        continueHolder = new LinearLayout(context);
+        continueHolder.setOrientation(LinearLayout.VERTICAL);
+        top.addView(continueHolder, V2Ui.matchWrap());
 
         status = V2Ui.body(context, "", 13, R.color.v2_text_muted);
         status.setPadding(0, (int) (10 * d), 0, (int) (6 * d));
-        root.addView(status);
+        top.addView(status);
 
         list = new ListView(context);
         list.setDivider(null);
@@ -204,8 +216,10 @@ public class ListenFragment extends Fragment {
             }
             return false;
         });
-        root.addView(list, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        list.setNestedScrollingEnabled(false);
+        list.setScrollContainer(false);
+        top.addView(list, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         nowPlaying = V2Ui.heading(context, "", 16);
         nowPlaying.setSingleLine(true);
@@ -358,6 +372,28 @@ public class ListenFragment extends Fragment {
         }
     }
 
+    /** The list sits inside a scrolling page, so it is made as tall as all of its rows. */
+    private void fitList() {
+        list.post(() -> {
+            if (list == null || adapter == null) {
+                return;
+            }
+            int total = 0;
+            final int width = View.MeasureSpec.makeMeasureSpec(
+                    Math.max(1, list.getWidth()), View.MeasureSpec.EXACTLY);
+            for (int i = 0; i < adapter.getCount(); i++) {
+                final View row = adapter.getView(i, null, list);
+                row.measure(width, View.MeasureSpec.makeMeasureSpec(0,
+                        View.MeasureSpec.UNSPECIFIED));
+                total += row.getMeasuredHeight();
+            }
+            total += Math.max(0, adapter.getCount() - 1) * list.getDividerHeight();
+            final ViewGroup.LayoutParams params = list.getLayoutParams();
+            params.height = total;
+            list.setLayoutParams(params);
+        });
+    }
+
     private void setRows(final List<String> texts, final List<Runnable> actions) {
         showingMyList = false;
         rowText.clear();
@@ -365,21 +401,103 @@ public class ListenFragment extends Fragment {
         rowAction.clear();
         rowAction.addAll(actions);
         adapter.notifyDataSetChanged();
+        fitList();
     }
 
     private void showMyList() {
         final List<String> texts = new ArrayList<>();
         final List<Runnable> actions = new ArrayList<>();
         myShows = store.shows();
+        final Map<String, ListenStore.Progress> progress = store.allProgress();
+        ListenStore.Show latest = null;
+        long latestTime = -1;
         for (final ListenStore.Show show : myShows) {
-            texts.add(show.title);
+            final ListenStore.Progress p = progress.get(show.rssUrl);
+            String line = show.title;
+            if (p != null && p.chapterCount > 0) {
+                line += "\n" + (p.fraction >= 0.99f ? "Finished" : "Chapter "
+                        + (p.chapterIndex + 1) + " of " + p.chapterCount + " · "
+                        + Math.round(p.fraction * 100) + "%");
+                if (p.lastPlayed > latestTime && p.fraction < 0.99f) {
+                    latestTime = p.lastPlayed;
+                    latest = show;
+                }
+            }
+            texts.add(line);
             actions.add(() -> openShow(show.title, show.rssUrl));
         }
+        showContinueCard(latest, latest == null ? null : progress.get(latest.rssUrl));
         setRows(texts, actions);
         showingMyList = true;
         status.setText(texts.isEmpty()
                 ? "Nothing yet. Paste a podcast link above, or find a free audiobook."
                 : "Your podcasts and audiobooks (long-press to remove)");
+    }
+
+    /** The "Continue listening" card: cover, where you are in the book, and a Resume button. */
+    private void showContinueCard(@Nullable final ListenStore.Show show,
+                                  @Nullable final ListenStore.Progress p) {
+        continueHolder.removeAllViews();
+        if (show == null || p == null) {
+            return;
+        }
+        final Context context = requireContext();
+        final LinearLayout card = V2Ui.card(context);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setClickable(false);
+
+        final android.widget.ImageView cover = new android.widget.ImageView(context);
+        cover.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        cover.setBackgroundColor(V2Ui.color(context, R.color.v2_surface_high));
+        V2Ui.round(cover, 12);
+        if (!p.coverUrl.isEmpty()) {
+            org.schabi.newpipe.util.image.CoilHelper.INSTANCE.loadThumbnail(cover, p.coverUrl);
+        }
+        card.addView(cover, new LinearLayout.LayoutParams(V2Ui.dp(context, 84),
+                V2Ui.dp(context, 118)));
+
+        final LinearLayout texts = new LinearLayout(context);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        final LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        textParams.setMarginStart(V2Ui.dp(context, 14));
+        card.addView(texts, textParams);
+
+        texts.addView(V2Ui.body(context, "CONTINUE LISTENING", 11, R.color.v2_accent));
+        final TextView title = V2Ui.heading(context, show.title, 17);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(title, V2Ui.matchWrap());
+        if (!p.author.isEmpty()) {
+            texts.addView(V2Ui.body(context, p.author, 13, R.color.v2_text_dim));
+        }
+        final long minutes = Math.max(1, p.remainingSeconds / 60);
+        final TextView where = V2Ui.body(context, "Chapter " + (p.chapterIndex + 1) + " of "
+                + p.chapterCount + " · " + (minutes >= 60 ? minutes / 60 + " h " + minutes % 60
+                : minutes) + " min left", 12, R.color.v2_text_dim);
+        texts.addView(where, V2Ui.matchWrap());
+        V2Ui.margins(where, 0, 6, 0, 0);
+
+        final android.widget.ProgressBar bar = new android.widget.ProgressBar(context, null,
+                android.R.attr.progressBarStyleHorizontal);
+        bar.setProgressDrawable(context.getDrawable(R.drawable.v2_progress));
+        bar.setMax(1000);
+        bar.setProgress(Math.round(p.fraction * 1000));
+        texts.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                V2Ui.dp(context, 4)));
+        V2Ui.margins(bar, 0, 8, 0, 0);
+
+        final TextView resume = V2Ui.chip(context, "Resume", true);
+        resume.setOnClickListener(v -> {
+            Feedback.tap(v);
+            openShow(show.title, show.rssUrl);
+        });
+        texts.addView(resume, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, V2Ui.dp(context, 44)));
+        V2Ui.margins(resume, 0, 10, 0, 0);
+
+        continueHolder.addView(card, V2Ui.matchWrap());
+        V2Ui.margins(card, 0, 12, 0, 0);
     }
 
     private void addPodcast() {
@@ -422,10 +540,46 @@ public class ListenFragment extends Fragment {
         if (!isAdded()) {
             return;
         }
-        store.addShow(title, rssUrl);
+        final boolean book = rssUrl.contains("librivox.org");
         currentShowTitle = title;
+        continueHolder.removeAllViews();
         final List<String> texts = new ArrayList<>();
         final List<Runnable> actions = new ArrayList<>();
+        if (book) {
+            // A book plays as one queue of chapters, so the next chapter starts by itself and
+            // the book keeps its own progress.
+            store.addShow(title, rssUrl, ListenStore.KIND_BOOK);
+            store.saveDetails(rssUrl, feed.author == null ? "" : feed.author,
+                    feed.imageUrl == null ? "" : feed.imageUrl);
+            final int count = feed.episodes.size();
+            final String[] urls = new String[count];
+            final String[] titles = new String[count];
+            final long[] durations = new long[count];
+            for (int i = 0; i < count; i++) {
+                urls[i] = feed.episodes.get(i).audioUrl;
+                titles[i] = feed.episodes.get(i).title;
+                durations[i] = feed.episodes.get(i).durationSeconds;
+            }
+            final ListenStore.Progress progress = store.allProgress().get(rssUrl);
+            for (int i = 0; i < count; i++) {
+                final int index = i;
+                final long minutes = durations[i] / 60;
+                final boolean current = progress != null && progress.chapterIndex == i;
+                texts.add((current ? "▶ " : "") + (i + 1) + ". " + titles[i]
+                        + (minutes > 0 ? "  ·  " + minutes + " min" : ""));
+                actions.add(() -> {
+                    nowPlaying.setText(titles[index]);
+                    ListenService.playBook(requireContext(), urls, titles, durations, index,
+                            title, rssUrl);
+                    requireContext().bindService(
+                            new Intent(requireContext(), ListenService.class), connection, 0);
+                });
+            }
+            setRows(texts, actions);
+            status.setText(title + " - " + count + " chapters");
+            return;
+        }
+        store.addShow(title, rssUrl);
         for (final RssFeed.Episode e : feed.episodes) {
             final Long saved = positions.get(e.audioUrl);
             final long resume = (saved == null ? 0L : saved) / 1000;
