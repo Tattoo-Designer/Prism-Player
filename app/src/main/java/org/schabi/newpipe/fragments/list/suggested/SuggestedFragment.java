@@ -545,9 +545,13 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                 }
                 final StreamInfoItem item = (StreamInfoItem) items.get(position);
                 if (direction == ItemTouchHelper.RIGHT) {
-                    NavigationHelper.enqueueOnPlayer(requireContext(), new SinglePlayQueue(item));
-                    Toast.makeText(requireContext(), R.string.suggested_queued,
-                            Toast.LENGTH_SHORT).show();
+                    final Context appContext = requireContext().getApplicationContext();
+                    org.schabi.newpipe.util.V2QueueBar.show(requireActivity(),
+                            "Queue \"" + item.getName() + "\"",
+                            () -> NavigationHelper.enqueueNextOnPlayer(appContext,
+                                    new SinglePlayQueue(item)),
+                            () -> NavigationHelper.enqueueOnPlayer(appContext,
+                                    new SinglePlayQueue(item)));
                     infoListAdapter.notifyItemChanged(position + 1);
                 } else {
                     final SharedPreferences prefs = PreferenceManager
