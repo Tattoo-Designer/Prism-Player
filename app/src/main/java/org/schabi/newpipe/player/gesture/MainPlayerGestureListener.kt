@@ -8,6 +8,7 @@ import android.widget.ProgressBar
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.view.isVisible
+import com.google.android.exoplayer2.PlaybackParameters
 import kotlin.math.abs
 import org.schabi.newpipe.MainActivity
 import org.schabi.newpipe.R
@@ -31,8 +32,16 @@ class MainPlayerGestureListener(
 ) : BasePlayerGestureListener(playerUi), OnTouchListener {
     private var isMoving = false
 
+    // Speed to go back to when the finger lifts after a hold for 2x.
+    private var speedBeforeHold: PlaybackParameters? = null
+    private var holdStartPosition = 0L
+    private var holdStartClock = 0L
+
     override fun onTouch(v: View, event: MotionEvent): Boolean {
         super.onTouch(v, event)
+        if (event.action == MotionEvent.ACTION_UP || event.action == MotionEvent.ACTION_CANCEL) {
+            endHoldSpeed()
+        }
         if (event.action == MotionEvent.ACTION_UP && isMoving) {
             isMoving = false
             onScrollEnd(event)
@@ -50,6 +59,32 @@ class MainPlayerGestureListener(
 
             else -> true
         }
+    }
+
+    /** Holding a finger on the picture plays at 2x until it is lifted. */
+    override fun onLongPress(e: MotionEvent) {
+        val exoPlayer = player.exoPlayer ?: return
+        if (isMoving || !player.isPlaying || speedBeforeHold != null) {
+            return
+        }
+        speedBeforeHold = exoPlayer.playbackParameters
+        holdStartPosition = exoPlayer.currentPosition
+        holdStartClock = android.os.SystemClock.elapsedRealtime()
+        exoPlayer.playbackParameters =
+            PlaybackParameters(HOLD_SPEED, exoPlayer.playbackParameters.pitch)
+        binding.root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    private fun endHoldSpeed() {
+        val before = speedBeforeHold ?: return
+        if (DEBUG) {
+            val clock = android.os.SystemClock.elapsedRealtime() - holdStartClock
+            val moved = (player.exoPlayer?.currentPosition ?: 0L) - holdStartPosition
+            Log.d(TAG, "hold 2x ended: media moved $moved ms in $clock ms of real time")
+        }
+        speedBeforeHold = null
+        // Set on the ExoPlayer itself, so the speed the user chose in the menu is untouched.
+        player.exoPlayer?.playbackParameters = before
     }
 
     override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
@@ -236,5 +271,6 @@ class MainPlayerGestureListener(
         private val TAG = MainPlayerGestureListener::class.java.simpleName
         private val DEBUG = MainActivity.DEBUG
         private const val MOVEMENT_THRESHOLD = 40
+        private const val HOLD_SPEED = 2f
     }
 }
