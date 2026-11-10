@@ -443,6 +443,10 @@ public final class VideoDetailFragment
     public void onDestroyView() {
         super.onDestroyView();
         applyDiscLook(false);
+        if (watchExtras != null) {
+            watchExtras.dispose();
+            watchExtras = null;
+        }
         miniProgressHandler.removeCallbacks(miniProgressUpdate);
         binding = null;
     }
@@ -1699,6 +1703,9 @@ public final class VideoDetailFragment
         super.handleResult(info);
 
         currentInfo = info;
+        if (watchExtras != null) {
+            watchExtras.bind(info);
+        }
         setInitialData(info.getServiceId(), info.getOriginalUrl(), info.getName(), playQueue);
 
         // Music (SoundCloud, Bandcamp, audio-only or a Music category) gets a magenta bar and a
@@ -2166,6 +2173,8 @@ public final class VideoDetailFragment
     // Player related utils
     //////////////////////////////////////////////////////////////////////////*/
 
+    private WatchExtras watchExtras;
+
     /** Prism v2 look for the title row and the action chips under the video. */
     private void styleWatchV2() {
         final Context context = requireContext();
@@ -2179,6 +2188,17 @@ public final class VideoDetailFragment
         final android.widget.TextView[] actions = {binding.detailControlsPlaylistAppend,
                 binding.detailControlsBackground, binding.detailControlsPopup,
                 binding.detailControlsDownload};
+        // Same actions as before, named like the Prism boards.
+        binding.detailControlsPlaylistAppend.setText("Save");
+        binding.detailControlsBackground.setText("Audio only");
+
+        // Subscribe button under the actions, and an Up next list above the comments.
+        watchExtras = new WatchExtras(context, getFM());
+        final int panelIndex = binding.detailContentRootHiding
+                .indexOfChild(binding.detailControlPanel);
+        binding.detailContentRootHiding.addView(watchExtras.subscribeRow(), panelIndex + 1);
+        binding.detailContentRootHiding.addView(watchExtras.upNext(), panelIndex + 2);
+
         final int accent = getResources().getColor(R.color.v2_accent, null);
         binding.overlaySeekBar.setProgressTintList(
                 android.content.res.ColorStateList.valueOf(accent));
