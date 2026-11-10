@@ -118,6 +118,12 @@ public class ListenFragment extends Fragment {
                 playing = player.isPlaying();
                 playPause.setText(playing ? "Pause" : "Play");
             }
+            // The timer fired (or was cleared by the service): the label goes back to off.
+            if (binder != null && sleepIndex != 0 && sleep != null
+                    && binder.getSleepRemaining() == 0) {
+                sleepIndex = 0;
+                sleep.setText("Sleep: off");
+            }
             // Poll fast only while audio plays; idle polling wastes battery.
             handler.postDelayed(this, playing ? 500 : 1500);
         }
