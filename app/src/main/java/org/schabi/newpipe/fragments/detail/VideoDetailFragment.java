@@ -2180,6 +2180,8 @@ public final class VideoDetailFragment
                 binding.detailControlsBackground, binding.detailControlsPopup,
                 binding.detailControlsDownload};
         final int accent = getResources().getColor(R.color.v2_accent, null);
+        binding.overlaySeekBar.setProgressTintList(
+                android.content.res.ColorStateList.valueOf(accent));
         final float dp = getResources().getDisplayMetrics().density;
         for (final android.widget.TextView action : actions) {
             action.setBackgroundResource(R.drawable.v2_action);

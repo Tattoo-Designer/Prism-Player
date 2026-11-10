@@ -530,7 +530,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     private android.animation.ObjectAnimator discSpin;
 
     /**
-     * Shows the cover as a slowly spinning round disc for music.
+     * Shows the cover as a large rounded square for music, like the Prism v2 player.
      *
      * @param disc whether to use the disc look
      */
@@ -551,16 +551,12 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
                 final int size = Math.min(view.getWidth(), view.getHeight());
                 final int left = (view.getWidth() - size) / 2;
                 final int top = (view.getHeight() - size) / 2;
-                outline.setOval(left, top, left + size, top + size);
+                outline.setRoundRect(left, top, left + size, top + size,
+                        28 * view.getResources().getDisplayMetrics().density);
             }
         });
         art.setClipToOutline(true);
         art.invalidateOutline();
-        discSpin = android.animation.ObjectAnimator.ofFloat(art, View.ROTATION, 0f, 360f);
-        discSpin.setDuration(14000);
-        discSpin.setInterpolator(new android.view.animation.LinearInterpolator());
-        discSpin.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        discSpin.start();
     }
 
     protected abstract float calculateMaxEndScreenThumbnailHeight(@NonNull Bitmap bitmap);
