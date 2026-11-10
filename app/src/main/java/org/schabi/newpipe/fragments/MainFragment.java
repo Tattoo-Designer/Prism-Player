@@ -117,6 +117,9 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
     @Override
     public void onResume() {
         super.onResume();
+        if (ThemeHelper.isVitaPaletteActive(requireContext())) {
+            org.schabi.newpipe.util.V2Onboarding.showIfNeeded(requireContext());
+        }
 
         final boolean newYoutubeRestrictedModeEnabled =
                 prefs.getBoolean(youtubeRestrictedModeEnabledKey, false);

@@ -69,11 +69,16 @@ public final class ListenService extends Service {
          */
         public void setSleepTimer(final int minutes, final boolean endOfChapter) {
             handler.removeCallbacks(sleepRunnable);
+            handler.removeCallbacks(fadeRunnable);
+            if (player != null) {
+                player.setVolume(1f);
+            }
             sleepEndsAt = 0;
             sleepAtChapterEnd = endOfChapter;
             if (!endOfChapter && minutes > 0) {
                 sleepEndsAt = System.currentTimeMillis() + minutes * 60_000L;
-                handler.postDelayed(sleepRunnable, minutes * 60_000L);
+                handler.postDelayed(fadeRunnable,
+                        Math.max(0L, minutes * 60_000L - FADE_MS));
             }
         }
 
@@ -107,12 +112,34 @@ public final class ListenService extends Service {
     private long sleepEndsAt;
     private boolean sleepAtChapterEnd;
 
+    private static final long FADE_MS = 20_000L;
+    private static final long FADE_STEP_MS = 500L;
+
+    /** Lowers the volume over the last seconds of the sleep timer, then pauses. */
+    private final Runnable fadeRunnable = new Runnable() {
+        @Override
+        public void run() {
+            final long left = sleepEndsAt - System.currentTimeMillis();
+            if (player == null || sleepEndsAt == 0) {
+                return;
+            }
+            if (left <= 0) {
+                sleepRunnable.run();
+                return;
+            }
+            player.setVolume(Math.min(1f, (float) left / FADE_MS));
+            handler.postDelayed(this, FADE_STEP_MS);
+        }
+    };
+
     private final Runnable sleepRunnable = new Runnable() {
         @Override
         public void run() {
             sleepEndsAt = 0;
             if (player != null) {
                 player.pause();
+                // Back to full volume for the next time it is played.
+                player.setVolume(1f);
             }
         }
     };
