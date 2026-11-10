@@ -425,6 +425,10 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void destroy() {
         super.destroy();
+        if (discSpin != null) {
+            discSpin.cancel(); // an endless animator would otherwise keep running after release
+            discSpin = null;
+        }
         binding.endScreen.setImageDrawable(null);
         deinitPlayerSeekOverlay();
         deinitListeners();
@@ -912,6 +916,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void onPlaying() {
         super.onPlaying();
+        if (discSpin != null && discSpin.isPaused()) {
+            discSpin.resume();
+        }
 
         updateStreamRelatedViews();
 
@@ -946,6 +953,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     @Override
     public void onPaused() {
         super.onPaused();
+        if (discSpin != null && discSpin.isRunning()) {
+            discSpin.pause(); // the disc only turns while music plays
+        }
 
         // Don't let UI elements popup during double tap seeking. This state is entered sometimes
         // during seeking/loading. This if-else check ensures that the controls aren't popping up.

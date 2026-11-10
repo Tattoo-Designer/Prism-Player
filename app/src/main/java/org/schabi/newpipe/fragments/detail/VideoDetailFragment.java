@@ -616,7 +616,9 @@ public final class VideoDetailFragment
                             (int) player.getExoPlayer().getCurrentPosition());
                 }
             }
-            miniProgressHandler.postDelayed(this, 500);
+            // Poll quickly only while audio plays; a paused or idle bar needs no 500 ms ticks.
+            miniProgressHandler.postDelayed(this,
+                    isPlayerAvailable() && player.isPlaying() ? 500 : 1500);
         }
     };
 
@@ -625,6 +627,7 @@ public final class VideoDetailFragment
         if (currentInfo == null) {
             return;
         }
+        final Context appContext = requireContext().getApplicationContext();
         final LocalPlaylistManager manager =
                 new LocalPlaylistManager(NewPipeDatabase.getInstance(requireContext()));
         final List<StreamEntity> streams = List.of(new StreamEntity(currentInfo));
@@ -640,7 +643,7 @@ public final class VideoDetailFragment
                     : manager.appendToPlaylist(favoritesId, streams);
             disposables.add(operation.subscribeOn(Schedulers.io())
                     .observeOn(AndroidSchedulers.mainThread())
-                    .subscribe(ids -> Toast.makeText(requireContext(),
+                    .subscribe(ids -> Toast.makeText(appContext,
                             "Added to Favorites", Toast.LENGTH_SHORT).show(), e -> { }));
         }, e -> { }));
     }
