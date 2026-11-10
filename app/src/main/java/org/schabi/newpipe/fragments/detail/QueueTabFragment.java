@@ -159,12 +159,16 @@ public class QueueTabFragment extends Fragment {
 
         @Override
         public void onBindViewHolder(@NonNull final Holder holder, final int position) {
-            final List<PlayQueueItem> items = queue.getStreams();
+            final PlayQueue current = queue;
+            if (current == null) {
+                return;
+            }
+            final List<PlayQueueItem> items = current.getStreams();
             if (position >= items.size()) {
                 return;
             }
             final PlayQueueItem item = items.get(position);
-            final boolean playing = position == queue.getIndex();
+            final boolean playing = position == current.getIndex();
             holder.title.setText((playing ? "▶ " : "") + item.getTitle());
             holder.title.setTypeface(null, playing ? android.graphics.Typeface.BOLD
                     : android.graphics.Typeface.NORMAL);
@@ -185,7 +189,8 @@ public class QueueTabFragment extends Fragment {
 
         @Override
         public int getItemCount() {
-            return queue == null ? 0 : queue.getStreams().size();
+            final PlayQueue current = queue;
+            return current == null ? 0 : current.getStreams().size();
         }
 
         final class Holder extends RecyclerView.ViewHolder {
