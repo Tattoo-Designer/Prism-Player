@@ -181,10 +181,12 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         binding.resizeTextView
                 .setText(PlayerHelper.resizeTypeOf(context, binding.surfaceView.getResizeMode()));
 
+        final int seekColor = org.schabi.newpipe.util.ThemeHelper.isVitaPaletteActive(context)
+                ? context.getResources().getColor(R.color.v2_accent, null) : Color.RED;
         binding.playbackSeekBar.getThumb()
-                .setColorFilter(new PorterDuffColorFilter(Color.RED, PorterDuff.Mode.SRC_IN));
+                .setColorFilter(new PorterDuffColorFilter(seekColor, PorterDuff.Mode.SRC_IN));
         binding.playbackSeekBar.getProgressDrawable()
-                .setColorFilter(new PorterDuffColorFilter(Color.RED, PorterDuff.Mode.MULTIPLY));
+                .setColorFilter(new PorterDuffColorFilter(seekColor, PorterDuff.Mode.MULTIPLY));
 
         final ContextThemeWrapper themeWrapper = new ContextThemeWrapper(context,
                 R.style.DarkPopupMenu);
@@ -528,6 +530,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     }
 
     private android.animation.ObjectAnimator discSpin;
+    // True while a music track shows its cover in the Prism v2 look; the page under the
+    // picture then has its own controls, so the player overlay stays hidden.
+    private boolean musicLook;
 
     /**
      * Shows the cover as a large rounded square for music, like the Prism v2 player.
@@ -535,6 +540,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
      * @param disc whether to use the disc look
      */
     private void applyDiscLook(final boolean disc) {
+        musicLook = disc && org.schabi.newpipe.util.ThemeHelper.isVitaPaletteActive(context);
         final View art = binding.endScreen;
         if (discSpin != null) {
             discSpin.cancel();
@@ -557,6 +563,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         });
         art.setClipToOutline(true);
         art.invalidateOutline();
+        if (musicLook) {
+            hideControls(0, 0);
+        }
     }
 
     protected abstract float calculateMaxEndScreenThumbnailHeight(@NonNull Bitmap bitmap);
@@ -769,7 +778,15 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         return binding != null && binding.playbackControlRoot.getVisibility() == View.VISIBLE;
     }
 
+    /** Music in the v2 look has its controls on the page, except when the player is fullscreen. */
+    private boolean overlayHiddenForMusic() {
+        return musicLook && !(this instanceof MainPlayerUi && isFullscreen());
+    }
+
     public void showControlsThenHide() {
+        if (overlayHiddenForMusic()) {
+            return;
+        }
         if (DEBUG) {
             Log.d(TAG, "showControlsThenHide() called");
         }
@@ -787,6 +804,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     }
 
     public void showControls(final long duration) {
+        if (overlayHiddenForMusic()) {
+            return;
+        }
         if (DEBUG) {
             Log.d(TAG, "showControls() called");
         }
@@ -897,8 +917,10 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         hideControls(DEFAULT_CONTROLS_DURATION, 0);
 
         binding.playbackSeekBar.setEnabled(false);
+        final int seekColor = org.schabi.newpipe.util.ThemeHelper.isVitaPaletteActive(context)
+                ? context.getResources().getColor(R.color.v2_accent, null) : Color.RED;
         binding.playbackSeekBar.getThumb()
-                .setColorFilter(new PorterDuffColorFilter(Color.RED, PorterDuff.Mode.SRC_IN));
+                .setColorFilter(new PorterDuffColorFilter(seekColor, PorterDuff.Mode.SRC_IN));
 
         binding.loadingPanel.setBackgroundColor(Color.BLACK);
         animate(binding.loadingPanel, true, 0);
@@ -919,8 +941,10 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
         updateStreamRelatedViews();
 
         binding.playbackSeekBar.setEnabled(true);
+        final int seekColor = org.schabi.newpipe.util.ThemeHelper.isVitaPaletteActive(context)
+                ? context.getResources().getColor(R.color.v2_accent, null) : Color.RED;
         binding.playbackSeekBar.getThumb()
-                .setColorFilter(new PorterDuffColorFilter(Color.RED, PorterDuff.Mode.SRC_IN));
+                .setColorFilter(new PorterDuffColorFilter(seekColor, PorterDuff.Mode.SRC_IN));
 
         binding.loadingPanel.setVisibility(View.GONE);
 
