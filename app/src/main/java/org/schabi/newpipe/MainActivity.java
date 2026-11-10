@@ -177,6 +177,10 @@ public class MainActivity extends AppCompatActivity {
             drawBehindSystemBars();
         }
         setContentView(mainBinding.getRoot());
+        if (ThemeHelper.isVitaPaletteActive(this)) {
+            // Prism v2 look: one dark ground behind every screen.
+            getWindow().setBackgroundDrawableResource(R.color.v2_ground);
+        }
 
         if (getSupportFragmentManager().getBackStackEntryCount() == 0) {
             initFragments();

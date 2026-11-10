@@ -11,7 +11,7 @@ import org.schabi.newpipe.R;
 import java.util.List;
 
 public final class TabsManager {
-    private static final String VITA_ORDER_KEY = "vita_tabs_order_v3";
+    private static final String VITA_ORDER_KEY = "vita_tabs_order_v4";
 
     private final SharedPreferences sharedPreferences;
     private final String savedTabsKey;
@@ -30,7 +30,7 @@ public final class TabsManager {
     }
 
     public List<Tab> getTabs() {
-        // One-time switch to the VitaTube default row (Suggested, Feed, Subs, Live, Playlists);
+        // One-time switch to the v2 dock (Home, Search, Listen, Library);
         // earlier builds could have saved a tab list with a clashing tab id.
         if (!sharedPreferences.getBoolean(VITA_ORDER_KEY, false)) {
             sharedPreferences.edit()

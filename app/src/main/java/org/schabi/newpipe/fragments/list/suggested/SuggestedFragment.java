@@ -71,6 +71,10 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     private static int typeFilter = TYPE_ALL;
 
     private SwipeRefreshLayout swipeRefresh;
+    private HomeHeader header;
+    // The big card at the top of Home and the "Continue watching" row; kept apart from the list.
+    private static volatile StreamInfoItem hero;
+    private static volatile List<HomeHeader.Resume> resumeEntries = new ArrayList<>();
     private static volatile SuggestedInfo cache;
     private static volatile long cacheTime;
 
@@ -97,23 +101,44 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             cache = null;
             reloadContent();
         });
-        // Source and type chips above the list.
-        final android.widget.LinearLayout root = new android.widget.LinearLayout(requireContext());
-        root.setOrientation(android.widget.LinearLayout.VERTICAL);
-        root.addView(chipScroller(
-                new String[] {"Everything", "Video", "Music", "Podcasts"},
-                new int[] {TYPE_ALL, TYPE_VIDEO, TYPE_MUSIC, TYPE_PODCAST}, false));
-        final android.widget.TextView heading = new android.widget.TextView(requireContext());
-        heading.setText("Tonight for you");
-        heading.setTextColor(0xFFFFFFFF);
-        heading.setTextSize(18);
-        heading.setTypeface(null, android.graphics.Typeface.BOLD);
-        final float dp = getResources().getDisplayMetrics().density;
-        heading.setPadding((int) (20 * dp), (int) (6 * dp), (int) (20 * dp), (int) (2 * dp));
-        root.addView(heading);
-        root.addView(swipeRefresh, new android.widget.LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        return root;
+        // Greeting, filter chips, hero card and the Continue row scroll with the list as its
+        // header (see getListHeaderSupplier).
+        header = new HomeHeader(requireContext(),
+                new String[] {"For you", "Video", "Music", "Podcasts"},
+                new int[] {TYPE_ALL, TYPE_VIDEO, TYPE_MUSIC, TYPE_PODCAST}, typeFilter,
+                type -> {
+                    typeFilter = type;
+                    // The filters apply to the cached result, so no new network round is needed.
+                    startLoading(false);
+                },
+                item -> NavigationHelper.openVideoDetailFragment(requireContext(),
+                        getFM(), item.getServiceId(), item.getUrl(), item.getName(), null,
+                        false));
+        header.setHero(hero);
+        header.setResume(resumeEntries);
+        swipeRefresh.setBackgroundColor(
+                org.schabi.newpipe.util.V2Ui.color(requireContext(), R.color.v2_ground));
+        return swipeRefresh;
+    }
+
+    @Override
+    protected java.util.function.Supplier<View> getListHeaderSupplier() {
+        return () -> {
+            final View view = header.view();
+            if (view.getParent() instanceof ViewGroup) {
+                ((ViewGroup) view.getParent()).removeView(view);
+            }
+            return view;
+        };
+    }
+
+    @Override
+    public void handleResult(@NonNull final SuggestedInfo result) {
+        super.handleResult(result);
+        if (header != null) {
+            header.setHero(hero);
+            header.setResume(resumeEntries);
+        }
     }
 
     @Override
@@ -149,15 +174,29 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             final SuggestedInfo cached = cache;
             if (!forceLoad && cached != null
                     && System.currentTimeMillis() - cacheTime < CACHE_MILLIS) {
-                return applyFilters(cached);
+                return takeHero(applyFilters(cached));
             }
             final SuggestedInfo fresh = buildSuggestions(context);
             if (!fresh.getRelatedItems().isEmpty()) {
                 cache = fresh;
                 cacheTime = System.currentTimeMillis();
             }
-            return applyFilters(fresh);
+            return takeHero(applyFilters(fresh));
         }).subscribeOn(Schedulers.io());
+    }
+
+    /** Pulls the first video out of the list; Home shows it as the big card on top. */
+    private static SuggestedInfo takeHero(final SuggestedInfo info) {
+        final List<InfoItem> items = new ArrayList<>(info.getRelatedItems());
+        StreamInfoItem first = null;
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i) instanceof StreamInfoItem) {
+                first = (StreamInfoItem) items.remove(i);
+                break;
+            }
+        }
+        hero = first;
+        return new SuggestedInfo(info.getServiceId(), items);
     }
 
     private static SuggestedInfo buildSuggestions(final Context context) {
@@ -175,7 +214,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                 .getStringSet(HIDDEN_CHANNELS_KEY, Collections.emptySet()));
 
         // Videos that were left part-way go first, so they are easy to pick up again.
-        final List<InfoItem> resume = new ArrayList<>();
+        final List<HomeHeader.Resume> resume = new ArrayList<>();
         for (final StreamStatisticsEntry entry : history) {
             if (resume.size() >= MAX_RESUME) {
                 break;
@@ -183,9 +222,11 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             final long duration = entry.getStreamEntity().getDuration();
             final long progress = entry.getProgressMillis() / 1000;
             if (duration > 60 && progress > 30 && progress < duration * 95 / 100) {
-                resume.add(entry.toStreamInfoItem());
+                resume.add(new HomeHeader.Resume(entry.toStreamInfoItem(),
+                        (int) (progress * 100 / duration), duration - progress));
             }
         }
+        resumeEntries = resume;
 
         final List<List<InfoItem>> sources = new ArrayList<>();
         int serviceId = ServiceList.YouTube.getServiceId();
@@ -362,7 +403,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         }
         extraPool.shutdownNow();
         // Livestreams go to the back; the order within each group is kept.
-        final List<InfoItem> ordered = new ArrayList<>(resume);
+        final List<InfoItem> ordered = new ArrayList<>();
         final List<InfoItem> live = new ArrayList<>();
         for (final InfoItem item : merged) {
             final boolean isLive = item instanceof StreamInfoItem
@@ -452,66 +493,6 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         return new SuggestedInfo(info.getServiceId(), kept);
     }
 
-    private View makeChip(final String label, final boolean selected,
-                          final View.OnClickListener listener) {
-        final android.widget.TextView chip = new android.widget.TextView(requireContext());
-        chip.setText(label);
-        chip.setTextSize(13);
-        chip.setTextColor(0xFFFFFFFF);
-        chip.setAlpha(selected ? 1f : 0.6f);
-        chip.setGravity(android.view.Gravity.CENTER);
-        if (selected) {
-            chip.setBackgroundResource(R.drawable.vita_segment_on);
-        }
-        final float d = getResources().getDisplayMetrics().density;
-        chip.setPadding((int) (6 * d), (int) (8 * d), (int) (6 * d), (int) (8 * d));
-        final android.widget.LinearLayout.LayoutParams lp =
-                new android.widget.LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.setMargins((int) (2 * d), (int) (2 * d), (int) (2 * d), (int) (2 * d));
-        chip.setLayoutParams(lp);
-        chip.setOnClickListener(listener);
-        return chip;
-    }
-
-    private void fillChipRow(final android.widget.LinearLayout row, final String[] labels,
-                             final int[] values, final boolean source) {
-        row.removeAllViews();
-        for (int i = 0; i < labels.length; i++) {
-            final int value = values[i];
-            final boolean selected = source ? sourceFilter == value : typeFilter == value;
-            row.addView(makeChip(labels[i], selected, v -> {
-                org.schabi.newpipe.util.Feedback.tap(v);
-                if (source) {
-                    sourceFilter = value;
-                } else {
-                    typeFilter = value;
-                }
-                fillChipRow(row, labels, values, source);
-                // The filters apply to the cached result, so no new network round is needed.
-                startLoading(false);
-            }));
-        }
-    }
-
-    private android.widget.LinearLayout chipScroller(final String[] labels,
-                                                     final int[] values,
-                                                     final boolean source) {
-        final float d = getResources().getDisplayMetrics().density;
-        final android.widget.LinearLayout row = new android.widget.LinearLayout(requireContext());
-        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        row.setBackgroundResource(R.drawable.vita_segment_bg);
-        row.setElevation(0);
-        row.setPadding((int) (3 * d), (int) (3 * d), (int) (3 * d), (int) (3 * d));
-        final android.widget.LinearLayout.LayoutParams lp =
-                new android.widget.LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins((int) (14 * d), (int) (6 * d), (int) (14 * d), (int) (4 * d));
-        row.setLayoutParams(lp);
-        fillChipRow(row, labels, values, source);
-        return row;
-    }
-
     @Override
     protected Single<ListExtractor.InfoItemsPage<InfoItem>> loadMoreItemsLogic() {
         return Single.fromCallable(ListExtractor.InfoItemsPage::emptyPage);
@@ -524,6 +505,14 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         new ItemTouchHelper(new ItemTouchHelper.SimpleCallback(0,
                 ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT) {
             @Override
+            public int getSwipeDirs(@NonNull final RecyclerView recyclerView,
+                                    @NonNull final RecyclerView.ViewHolder viewHolder) {
+                // The Home header (position 0) is not a video.
+                return viewHolder.getBindingAdapterPosition() == 0
+                        ? 0 : super.getSwipeDirs(recyclerView, viewHolder);
+            }
+
+            @Override
             public boolean onMove(@NonNull final RecyclerView recyclerView,
                                   @NonNull final RecyclerView.ViewHolder viewHolder,
                                   @NonNull final RecyclerView.ViewHolder target) {
@@ -533,7 +522,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             @Override
             public void onSwiped(@NonNull final RecyclerView.ViewHolder viewHolder,
                                  final int direction) {
-                final int position = viewHolder.getBindingAdapterPosition();
+                final int position = viewHolder.getBindingAdapterPosition() - 1;
                 final List<InfoItem> items = infoListAdapter.getItemsList();
                 if (position < 0 || position >= items.size()
                         || !(items.get(position) instanceof StreamInfoItem)) {
@@ -545,7 +534,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                     NavigationHelper.enqueueOnPlayer(requireContext(), new SinglePlayQueue(item));
                     Toast.makeText(requireContext(), R.string.suggested_queued,
                             Toast.LENGTH_SHORT).show();
-                    infoListAdapter.notifyItemChanged(position);
+                    infoListAdapter.notifyItemChanged(position + 1);
                 } else {
                     final SharedPreferences prefs = PreferenceManager
                             .getDefaultSharedPreferences(requireContext());
@@ -555,7 +544,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                     prefs.edit().putStringSet(HIDDEN_CHANNELS_KEY, hidden).apply();
                     cache = null;
                     items.remove(position);
-                    infoListAdapter.notifyItemRemoved(position);
+                    infoListAdapter.notifyItemRemoved(position + 1);
                     Snackbar.make(itemsList,
                             getString(R.string.suggested_hidden, item.getUploaderName()),
                             Snackbar.LENGTH_LONG)
@@ -567,7 +556,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                                 cache = null;
                                 final int at = Math.min(position, items.size());
                                 items.add(at, item);
-                                infoListAdapter.notifyItemInserted(at);
+                                infoListAdapter.notifyItemInserted(at + 1);
                             })
                             .show();
                 }

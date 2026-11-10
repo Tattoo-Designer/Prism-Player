@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Short spectrum line under the active dock tab -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="20dp"
+        android:height="3dp"
+        android:bottom="8dp"
+        android:gravity="bottom|center_horizontal"
+        android:drawable="@drawable/v2_spectrum" />
+</layer-list>

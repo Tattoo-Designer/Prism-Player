@@ -167,7 +167,10 @@ public abstract class Tab {
         CHANNEL(new ChannelTab()),
         PLAYLIST(new PlaylistTab()),
         FEEDGROUP(new FeedGroupTab()),
-        SUGGESTED(new SuggestedTab());
+        SUGGESTED(new SuggestedTab()),
+        SEARCH(new SearchTab()),
+        LISTEN(new ListenTab()),
+        LIBRARY(new LibraryTab());
 
         private final Tab tab;
 
@@ -194,18 +197,93 @@ public abstract class Tab {
 
         @Override
         public String getTabName(final Context context) {
-            return context.getString(R.string.tab_suggested);
+            return "Home";
         }
 
         @DrawableRes
         @Override
         public int getTabIconRes(final Context context) {
-            return R.drawable.ic_art_track;
+            return R.drawable.ic_home;
         }
 
         @Override
         public SuggestedFragment getFragment(final Context context) {
             return SuggestedFragment.getInstance();
+        }
+    }
+
+    public static class SearchTab extends Tab {
+        public static final int ID = 11;
+
+        @Override
+        public int getTabId() {
+            return ID;
+        }
+
+        @Override
+        public String getTabName(final Context context) {
+            return "Search";
+        }
+
+        @DrawableRes
+        @Override
+        public int getTabIconRes(final Context context) {
+            return R.drawable.ic_search;
+        }
+
+        @Override
+        public Fragment getFragment(final Context context) {
+            return new org.schabi.newpipe.fragments.SearchHomeFragment();
+        }
+    }
+
+    public static class ListenTab extends Tab {
+        public static final int ID = 12;
+
+        @Override
+        public int getTabId() {
+            return ID;
+        }
+
+        @Override
+        public String getTabName(final Context context) {
+            return "Listen";
+        }
+
+        @DrawableRes
+        @Override
+        public int getTabIconRes(final Context context) {
+            return R.drawable.ic_headset;
+        }
+
+        @Override
+        public Fragment getFragment(final Context context) {
+            return new org.schabi.newpipe.listen.ListenFragment();
+        }
+    }
+
+    public static class LibraryTab extends Tab {
+        public static final int ID = 13;
+
+        @Override
+        public int getTabId() {
+            return ID;
+        }
+
+        @Override
+        public String getTabName(final Context context) {
+            return "Library";
+        }
+
+        @DrawableRes
+        @Override
+        public int getTabIconRes(final Context context) {
+            return R.drawable.ic_bookmark;
+        }
+
+        @Override
+        public Fragment getFragment(final Context context) {
+            return new org.schabi.newpipe.fragments.LibraryFragment();
         }
     }
 

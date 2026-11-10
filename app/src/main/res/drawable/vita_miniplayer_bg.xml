@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Player bar: same glass as the tab bar under it, full width, light edge on top -->
+<!-- Player bar in the v2 look: raised surface, hairline on top -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <gradient android:angle="315" android:startColor="#78141440" android:endColor="#781C1C50" />
+            <solid android:color="@color/v2_surface_high" />
         </shape>
     </item>
     <item android:gravity="top" android:height="1dp">
         <shape android:shape="rectangle">
-            <solid android:color="#66FFFFFF" />
+            <solid android:color="@color/v2_hairline" />
         </shape>
     </item>
 </layer-list>

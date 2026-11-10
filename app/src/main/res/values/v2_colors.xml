@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Prism v2 look: dark ground, two surface steps, lilac accent and the spectrum line -->
+<resources>
+    <color name="v2_ground">#FF0B0B10</color>
+    <color name="v2_surface">#FF15151D</color>
+    <color name="v2_surface_high">#FF1E1E29</color>
+    <color name="v2_text">#FFF4F3F8</color>
+    <color name="v2_text_muted">#FFC9C7D6</color>
+    <color name="v2_text_dim">#FFA9A7B8</color>
+    <color name="v2_accent">#FFB9A6FF</color>
+    <color name="v2_hairline">#1AFFFFFF</color>
+    <color name="v2_spectrum_1">#FF7C6BFF</color>
+    <color name="v2_spectrum_2">#FFC77DFF</color>
+    <color name="v2_spectrum_3">#FFFF8FB1</color>
+    <color name="v2_spectrum_4">#FFFFB86B</color>
+</resources>

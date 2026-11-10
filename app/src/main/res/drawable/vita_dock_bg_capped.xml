@@ -1,19 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The frosted tab bar while the player sits on it -->
+<!-- Prism v2 dock: solid surface with a hairline on top -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <gradient android:angle="270" android:startColor="#FF141440" android:endColor="#FF1C1C50" />
-        </shape>
-    </item>
-    <item>
-        <shape android:shape="rectangle">
-            <solid android:color="#10FFFFFF" />
+            <solid android:color="#F2121219" />
         </shape>
     </item>
     <item android:gravity="top" android:height="1dp">
         <shape android:shape="rectangle">
-            <solid android:color="#33FFFFFF" />
+            <solid android:color="@color/v2_hairline" />
         </shape>
     </item>
 </layer-list>

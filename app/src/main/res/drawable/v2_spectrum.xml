@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The spectrum line: active indicator and progress fill -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="0"
+        android:startColor="@color/v2_spectrum_1"
+        android:centerColor="@color/v2_spectrum_3"
+        android:endColor="@color/v2_spectrum_4" />
+    <corners android:radius="2dp" />
+</shape>

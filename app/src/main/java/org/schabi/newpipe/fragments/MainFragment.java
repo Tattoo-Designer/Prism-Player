@@ -210,12 +210,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             if (tabToSet != null) {
                 final Tab tab = tabsList.get(i);
                 tabToSet.setIcon(tab.getTabIconRes(requireContext()));
-                final String name = switch (tab.getTabId()) {
-                    case Tab.FeedTab.ID -> "Feed";
-                    case Tab.SubscriptionsTab.ID -> "Subs";
-                    case Tab.BookmarksTab.ID -> "Playlists";
-                    default -> tab.getTabName(requireContext());
-                };
+                final String name = tab.getTabName(requireContext());
                 tabToSet.setText(name.length() > 11 ? name.substring(0, 10) + "…" : name);
                 tabToSet.setContentDescription(tab.getTabName(requireContext()));
             }
@@ -251,7 +246,8 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             pagerParams.removeRule(ABOVE);
         }
         tabLayout.setSelectedTabIndicatorGravity(
-                bottom ? INDICATOR_GRAVITY_TOP : INDICATOR_GRAVITY_BOTTOM);
+                dock ? INDICATOR_GRAVITY_BOTTOM
+                        : bottom ? INDICATOR_GRAVITY_TOP : INDICATOR_GRAVITY_BOTTOM);
 
         tabLayout.setLayoutParams(tabParams);
         viewPager.setLayoutParams(pagerParams);
@@ -276,7 +272,20 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
                 : Color.WHITE;
         tabLayout.setTabRippleColor(ColorStateList.valueOf(iconColor).withAlpha(32));
         tabLayout.setTabIconTint(ColorStateList.valueOf(iconColor));
-        tabLayout.setSelectedTabIndicatorColor(iconColor);
+        if (!dock) {
+            tabLayout.setSelectedTabIndicatorColor(iconColor);
+        }
+        if (dock) {
+            // v2 dock: muted tabs, bright active tab, spectrum line under the active one.
+            final int active = getResources().getColor(R.color.v2_text, null);
+            final int idle = getResources().getColor(R.color.v2_text_dim, null);
+            final ColorStateList states = new ColorStateList(
+                    new int[][] {{android.R.attr.state_selected}, {}},
+                    new int[] {active, idle});
+            tabLayout.setTabIconTint(states);
+            tabLayout.setTabTextColors(states);
+            tabLayout.setSelectedTabIndicator(R.drawable.v2_tab_indicator);
+        }
     }
 
     @Override
