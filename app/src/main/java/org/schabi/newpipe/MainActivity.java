@@ -180,6 +180,7 @@ public class MainActivity extends AppCompatActivity {
         if (ThemeHelper.isVitaPaletteActive(this)) {
             // Prism v2 look: one dark ground behind every screen.
             getWindow().setBackgroundDrawableResource(R.color.v2_ground);
+            paintNavigationBar();
         }
 
         if (getSupportFragmentManager().getBackStackEntryCount() == 0) {
@@ -643,11 +644,29 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /**
+     * The colour packs paint the system navigation bar in their own navy; the v2 look uses the
+     * dock colour there so the dock runs down to the bottom edge with no strip under it.
+     */
+    private void paintNavigationBar() {
+        final int dock = 0xFF121219;
+        getWindow().setNavigationBarColor(dock);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            getWindow().setNavigationBarDividerColor(android.graphics.Color.TRANSPARENT);
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+    }
+
     @Override
     protected void onResume() {
         // Change the date format to match the selected language on resume
         Localization.initPrettyTime(Localization.resolvePrettyTime());
         super.onResume();
+        if (ThemeHelper.isVitaPaletteActive(this)) {
+            paintNavigationBar();
+        }
 
         // Close drawer on return, and don't show animation,
         // so it looks like the drawer isn't open when the user returns to MainActivity

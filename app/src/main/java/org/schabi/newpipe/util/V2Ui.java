@@ -26,12 +26,69 @@ public final class V2Ui {
         return context.getResources().getColor(colorRes, context.getTheme());
     }
 
-    public static Typeface headingFace() {
-        return Typeface.create("sans-serif-medium", Typeface.BOLD);
+    private static Typeface headingFace;
+    private static Typeface bodyFace;
+    private static Typeface bodyBoldFace;
+
+    private static Typeface load(final Context context, final int fontRes, final String name,
+                                 final String variation) {
+        try {
+            final java.io.File file = new java.io.File(context.getCacheDir(), name);
+            if (!file.exists()) {
+                try (java.io.InputStream in = context.getResources().openRawResource(fontRes);
+                     java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+                    final byte[] buffer = new byte[16384];
+                    int read;
+                    while ((read = in.read(buffer)) > 0) {
+                        out.write(buffer, 0, read);
+                    }
+                }
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                final Typeface face = new Typeface.Builder(file)
+                        .setFontVariationSettings(variation).build();
+                if (face != null) {
+                    return face;
+                }
+            }
+            return Typeface.createFromFile(file);
+        } catch (final Exception e) {
+            return null;
+        }
     }
 
-    public static Typeface bodyFace() {
-        return Typeface.create("sans-serif", Typeface.NORMAL);
+    /** Space Grotesk (bold); the system sans if the font cannot be loaded. */
+    public static synchronized Typeface headingFace(@NonNull final Context context) {
+        if (headingFace == null) {
+            headingFace = load(context, R.font.space_grotesk, "space_grotesk_700.ttf",
+                    "'wght' 700");
+            if (headingFace == null) {
+                headingFace = Typeface.create("sans-serif-medium", Typeface.BOLD);
+            }
+        }
+        return headingFace;
+    }
+
+    /** Inter (regular). */
+    public static synchronized Typeface bodyFace(@NonNull final Context context) {
+        if (bodyFace == null) {
+            bodyFace = load(context, R.font.inter, "inter_400.ttf", "'wght' 400, 'opsz' 14");
+            if (bodyFace == null) {
+                bodyFace = Typeface.create("sans-serif", Typeface.NORMAL);
+            }
+        }
+        return bodyFace;
+    }
+
+    /** Inter (semibold), for chips and small labels. */
+    public static synchronized Typeface bodyBoldFace(@NonNull final Context context) {
+        if (bodyBoldFace == null) {
+            bodyBoldFace = load(context, R.font.inter, "inter_600.ttf", "'wght' 600, 'opsz' 14");
+            if (bodyBoldFace == null) {
+                bodyBoldFace = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            }
+        }
+        return bodyBoldFace;
     }
 
     public static TextView heading(@NonNull final Context context, final String text,
@@ -39,7 +96,7 @@ public final class V2Ui {
         final TextView view = new TextView(context);
         view.setText(text);
         view.setTextSize(sp);
-        view.setTypeface(headingFace());
+        view.setTypeface(headingFace(context));
         view.setTextColor(color(context, R.color.v2_text));
         view.setLetterSpacing(-0.02f);
         return view;
@@ -50,7 +107,7 @@ public final class V2Ui {
         final TextView view = new TextView(context);
         view.setText(text);
         view.setTextSize(sp);
-        view.setTypeface(bodyFace());
+        view.setTypeface(bodyFace(context));
         view.setTextColor(color(context, colorRes));
         return view;
     }
@@ -61,7 +118,7 @@ public final class V2Ui {
         final TextView chip = new TextView(context);
         chip.setText(label);
         chip.setTextSize(14);
-        chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        chip.setTypeface(bodyBoldFace(context));
         chip.setGravity(Gravity.CENTER);
         chip.setMinHeight(dp(context, 40));
         chip.setPadding(dp(context, 16), 0, dp(context, 16), 0);
