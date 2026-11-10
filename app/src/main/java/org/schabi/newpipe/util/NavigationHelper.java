@@ -174,11 +174,20 @@ public final class NavigationHelper {
     public static void enqueueOnPlayer(final Context context,
                                        final PlayQueue queue,
                                        final PlayerType playerType) {
+        enqueueOnPlayer(context, queue, playerType, true);
+    }
+
+    public static void enqueueOnPlayer(final Context context,
+                                       final PlayQueue queue,
+                                       final PlayerType playerType,
+                                       final boolean showToast) {
         if (playerType == PlayerType.POPUP && !PermissionHelper.isPopupEnabledElseAsk(context)) {
             return;
         }
 
-        Toast.makeText(context, R.string.enqueued, Toast.LENGTH_SHORT).show();
+        if (showToast) {
+            Toast.makeText(context, R.string.enqueued, Toast.LENGTH_SHORT).show();
+        }
 
         // when enqueueing `resumePlayback` is always `false` since:
         // - if there is a video already playing, the value of `resumePlayback` just doesn't make
@@ -195,23 +204,35 @@ public final class NavigationHelper {
     }
 
     public static void enqueueOnPlayer(final Context context, final PlayQueue queue) {
+        enqueueOnPlayer(context, queue, true);
+    }
+
+    public static void enqueueOnPlayer(final Context context, final PlayQueue queue,
+                                       final boolean showToast) {
         PlayerType playerType = PlayerHolder.getInstance().getType();
         if (playerType == null) {
             Log.e(TAG, "Enqueueing but no player is open; defaulting to background player");
             playerType = PlayerType.AUDIO;
         }
 
-        enqueueOnPlayer(context, queue, playerType);
+        enqueueOnPlayer(context, queue, playerType, showToast);
     }
 
     /* ENQUEUE NEXT */
     public static void enqueueNextOnPlayer(final Context context, final PlayQueue queue) {
+        enqueueNextOnPlayer(context, queue, true);
+    }
+
+    public static void enqueueNextOnPlayer(final Context context, final PlayQueue queue,
+                                           final boolean showToast) {
         PlayerType playerType = PlayerHolder.getInstance().getType();
         if (playerType == null) {
             Log.e(TAG, "Enqueueing next but no player is open; defaulting to background player");
             playerType = PlayerType.AUDIO;
         }
-        Toast.makeText(context, R.string.enqueued_next, Toast.LENGTH_SHORT).show();
+        if (showToast) {
+            Toast.makeText(context, R.string.enqueued_next, Toast.LENGTH_SHORT).show();
+        }
         final Intent intent = getPlayerEnqueueNextIntent(context, PlayerService.class, queue)
                 .putExtra(Player.PLAYER_TYPE, playerType);
         ContextCompat.startForegroundService(context, intent);

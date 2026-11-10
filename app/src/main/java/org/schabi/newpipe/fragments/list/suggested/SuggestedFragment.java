@@ -549,9 +549,9 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                     org.schabi.newpipe.util.V2QueueBar.show(requireActivity(),
                             "Queue \"" + item.getName() + "\"",
                             () -> NavigationHelper.enqueueNextOnPlayer(appContext,
-                                    new SinglePlayQueue(item)),
+                                    new SinglePlayQueue(item), false),
                             () -> NavigationHelper.enqueueOnPlayer(appContext,
-                                    new SinglePlayQueue(item)));
+                                    new SinglePlayQueue(item), false));
                     infoListAdapter.notifyItemChanged(position + 1);
                 } else {
                     final SharedPreferences prefs = PreferenceManager

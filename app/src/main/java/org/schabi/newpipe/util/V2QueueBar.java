@@ -61,16 +61,18 @@ public final class V2QueueBar {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         final TextView next = V2Ui.chip(activity, "Play next", true);
+        final TextView end = V2Ui.chip(activity, "Add to end", false);
         next.setOnClickListener(v -> {
             Feedback.tap(v);
-            remove();
+            forgetPending();
             playNext.run();
+            confirm(bar, label, next, end, "Playing next");
         });
-        final TextView end = V2Ui.chip(activity, "Add to end", false);
         end.setOnClickListener(v -> {
             Feedback.tap(v);
-            remove();
+            forgetPending();
             addToEnd.run();
+            confirm(bar, label, next, end, "Added to the end of the queue");
         });
         final LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, V2Ui.dp(activity, 44));
@@ -94,6 +96,28 @@ public final class V2QueueBar {
             }
         };
         HANDLER.postDelayed(timeout, TIMEOUT_MS);
+    }
+
+    /** Stops the timeout so the chosen action is not followed by the default one. */
+    private static void forgetPending() {
+        if (timeout != null) {
+            HANDLER.removeCallbacks(timeout);
+        }
+        timeout = null;
+        addToEndPending = null;
+    }
+
+    /** Shows what happened for a moment, in place of the choices, then takes the bar down. */
+    private static void confirm(final View bar, final TextView label, final TextView next,
+                                final TextView end, final String text) {
+        label.setText(text);
+        next.setVisibility(View.GONE);
+        end.setVisibility(View.GONE);
+        HANDLER.postDelayed(() -> {
+            if (current == bar) {
+                remove();
+            }
+        }, 1400);
     }
 
     /** Takes the bar down and forgets its pending default. */
