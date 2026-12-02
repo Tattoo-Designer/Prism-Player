@@ -20,6 +20,8 @@
         android:layout_marginRight="@dimen/video_item_search_image_right_margin"
         android:scaleType="centerCrop"
         android:src="@drawable/placeholder_thumbnail_playlist"
+        android:background="@drawable/v2_thumb_round"
+        android:clipToOutline="true"
         tools:ignore="RtlHardcoded" />
 
     <org.schabi.newpipe.views.NewPipeTextView
@@ -66,6 +68,8 @@
         android:layout_toRightOf="@+id/itemThumbnailView"
         android:ellipsize="end"
         android:maxLines="2"
+        android:fontFamily="@font/space_grotesk"
+        android:textColor="@color/v2_text"
         android:textAppearance="?android:attr/textAppearanceLarge"
         android:textSize="@dimen/video_item_search_title_text_size"
         tools:ignore="RtlHardcoded"
@@ -80,6 +84,7 @@
         android:layout_toRightOf="@+id/itemThumbnailView"
         android:ellipsize="end"
         android:lines="1"
+        android:textColor="@color/v2_text_dim"
         android:textAppearance="?android:attr/textAppearanceSmall"
         android:textSize="@dimen/video_item_search_uploader_text_size"
         tools:ignore="RtlHardcoded"

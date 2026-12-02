@@ -38,6 +38,10 @@ public class DownloadActivity extends AppCompatActivity {
         final ActivityDownloaderBinding downloaderBinding =
                 ActivityDownloaderBinding.inflate(getLayoutInflater());
         setContentView(downloaderBinding.getRoot());
+        if (ThemeHelper.isVitaPaletteActive(this)) {
+            // Prism v2 look: the same dark ground as the main screens.
+            getWindow().setBackgroundDrawableResource(R.color.v2_ground);
+        }
 
         setSupportActionBar(downloaderBinding.toolbarLayout.toolbar);
 

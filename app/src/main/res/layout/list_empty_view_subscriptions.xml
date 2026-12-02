@@ -12,6 +12,7 @@
         android:layout_height="wrap_content"
         android:text="¯\\_(ツ)_/¯"
         android:textAppearance="?android:attr/textAppearanceLarge"
+        android:textColor="@color/v2_text_dim"
         tools:ignore="HardcodedText" />
 
     <org.schabi.newpipe.views.NewPipeTextView

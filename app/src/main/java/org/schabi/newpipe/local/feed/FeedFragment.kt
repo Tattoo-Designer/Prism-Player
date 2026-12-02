@@ -187,10 +187,15 @@ class FeedFragment : BaseStateFragment<FeedState>() {
         val density = resources.displayMetrics.density
         for (i in 0 until row.childCount) {
             val chip = row.getChildAt(i)
+            val on = chip.tag == groupId
             chip.background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = 100 * density
-                setColor(if (chip.tag == groupId) 0x55FFFFFF else 0x1AFFFFFF)
-                setStroke(density.toInt(), 0x88FFFFFF.toInt())
+                setColor(if (on) 0xFFB9A6FF.toInt() else 0xFF15151D.toInt())
+                setStroke(density.toInt(), if (on) 0xFFB9A6FF.toInt() else 0x1AFFFFFF)
+            }
+            (chip as? android.widget.TextView)?.apply {
+                setTextColor(if (on) 0xFF15151D.toInt() else 0xFFC9C7D6.toInt())
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
             }
         }
     }

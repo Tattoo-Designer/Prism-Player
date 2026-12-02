@@ -1,14 +1,18 @@
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="12dp"
+    android:layout_marginVertical="5dp"
+    app:cardBackgroundColor="@color/v2_surface"
+    app:cardCornerRadius="16dp"
+    app:cardElevation="0dp">
 
     <RelativeLayout
         android:id="@+id/item_bkg"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_margin="2dp"
-        android:background="@color/bluegray">
+        android:background="@color/v2_surface">
 
         <ImageView
             android:id="@+id/item_icon"
@@ -19,7 +23,7 @@
             android:gravity="center"
             android:padding="15dp"
             android:scaleType="fitXY"
-            app:tint="?attr/actionColor" />
+            app:tint="@color/v2_accent" />
 
         <org.schabi.newpipe.views.NewPipeTextView
             android:id="@+id/item_name"
@@ -30,7 +34,8 @@
             android:ellipsize="end"
             android:padding="6dp"
             android:text="XXX.xx"
-            android:textColor="@color/white"
+            android:textColor="@color/v2_text"
+            android:fontFamily="@font/space_grotesk"
             android:textSize="16sp"
             android:textStyle="bold" />
 
@@ -43,7 +48,8 @@
             android:padding="6dp"
             android:singleLine="true"
             android:text="100.00MB"
-            android:textColor="@color/white"
+            android:textColor="@color/v2_text"
+            android:fontFamily="@font/space_grotesk"
             android:textSize="12sp" />
 
         <org.schabi.newpipe.views.NewPipeTextView
@@ -58,7 +64,8 @@
             android:padding="6dp"
             android:singleLine="true"
             android:text="0%"
-            android:textColor="@color/white"
+            android:textColor="@color/v2_text"
+            android:fontFamily="@font/space_grotesk"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -71,7 +78,7 @@
             android:padding="6dp"
             android:singleLine="true"
             android:text=""
-            android:textColor="@color/white"
+            android:textColor="@color/v2_text_dim"
             android:textSize="12sp" />
 
         <ImageView
@@ -85,8 +92,9 @@
             android:contentDescription="TODO"
             android:scaleType="centerInside"
             android:src="@drawable/ic_more_vert"
-            app:tint="?attr/actionColor" />
+            app:tint="@color/v2_accent" />
 
     </RelativeLayout>
 
-</RelativeLayout>
+</androidx.cardview.widget.CardView>
+

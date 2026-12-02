@@ -17,6 +17,8 @@
         android:gravity="center_vertical"
         android:text="relative header"
         android:textAppearance="?android:attr/textAppearanceLarge"
+        android:fontFamily="@font/space_grotesk"
+        android:textColor="@color/v2_accent"
         android:textSize="16sp"
         android:textStyle="bold" />
 

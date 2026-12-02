@@ -142,16 +142,16 @@ public class Utility {
         int colorRes;
         switch (type) {
             case MUSIC:
-                colorRes = R.color.audio_left_to_load_color;
+                colorRes = R.color.v2_surface;
                 break;
             case VIDEO:
-                colorRes = R.color.video_left_to_load_color;
+                colorRes = R.color.v2_surface;
                 break;
             case SUBTITLE:
-                colorRes = R.color.subtitle_left_to_load_color;
+                colorRes = R.color.v2_surface;
                 break;
             default:
-                colorRes = R.color.gray;
+                colorRes = R.color.v2_surface;
         }
 
         return ContextCompat.getColor(ctx, colorRes);
@@ -162,16 +162,16 @@ public class Utility {
         int colorRes;
         switch (type) {
             case MUSIC:
-                colorRes = R.color.audio_already_load_color;
+                colorRes = R.color.v2_progress_fill;
                 break;
             case VIDEO:
-                colorRes = R.color.video_already_load_color;
+                colorRes = R.color.v2_progress_fill;
                 break;
             case SUBTITLE:
-                colorRes = R.color.subtitle_already_load_color;
+                colorRes = R.color.v2_progress_fill;
                 break;
             default:
-                colorRes = R.color.gray;
+                colorRes = R.color.v2_progress_fill;
                 break;
         }
 
