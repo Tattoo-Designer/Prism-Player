@@ -1,35 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Splash mark: the triangle, and a spectrum line leaving its right side (288dp canvas) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="288dp"
     android:height="288dp"
     android:viewportWidth="288"
     android:viewportHeight="288">
+    <group android:name="gem" android:pivotX="144" android:pivotY="141">
     <path
-        android:name="triangle"
-        android:pathData="M144,98 L194,186 L94,186 Z"
-        android:strokeColor="#FFB9A6FF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="8" />
-    <path
-        android:name="line"
-        android:pathData="M169,142 L238,142"
-        android:strokeLineCap="round"
-        android:strokeWidth="6">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:startX="169"
-                android:startY="142"
-                android:endX="238"
-                android:endY="142"
-                android:type="linear">
-                <item android:color="#FF7C6BFF" android:offset="0" />
-                <item android:color="#FFC77DFF" android:offset="0.35" />
-                <item android:color="#FFFF8FB1" android:offset="0.7" />
-                <item android:color="#FFFFB86B" android:offset="1" />
+        android:name="body"
+        android:pathData="M144,92 L204,190 L84,190 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="144" android:startY="92" android:endX="144" android:endY="190" android:type="linear">
+                <item android:color="#FFB9A6FF" android:offset="0" />
+                <item android:color="#FF5B49D6" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
+    <path
+        android:name="centre"
+        android:fillAlpha="0.85"
+        android:pathData="M144,92 L174,190 L114,190 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="144" android:startY="92" android:endX="144" android:endY="190" android:type="linear">
+                <item android:color="#FFD9CCFF" android:offset="0" />
+                <item android:color="#FF7C6BFF" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:name="right"
+        android:fillAlpha="0.8"
+        android:pathData="M144,92 L204,190 L174,190 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="144" android:startY="92" android:endX="204" android:endY="190" android:type="linear">
+                <item android:color="#FFFF8FB1" android:offset="0" />
+                <item android:color="#FFC77DFF" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:name="left"
+        android:fillColor="#FF9A87FF"
+        android:fillAlpha="0.7"
+        android:pathData="M144,92 L84,190 L114,190 Z" />
+    <path
+        android:name="outline"
+        android:pathData="M144,92 L204,190 L84,190 Z"
+        android:strokeColor="#FFE8E0FF"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:strokeWidth="3" />
+        <group android:name="clip_group">
+            <clip-path android:pathData="M144,92 L204,190 L84,190 Z" />
+            <group
+                android:name="sheen"
+                android:pivotX="44"
+                android:pivotY="141"
+                android:rotation="20"
+                android:translateX="0">
+                <path android:pathData="M20,60 L68,60 L68,222 L20,222 Z">
+                    <aapt:attr name="android:fillColor">
+                        <gradient android:startX="20" android:startY="0" android:endX="68" android:endY="0" android:type="linear">
+                            <item android:color="#00FFFFFF" android:offset="0" />
+                            <item android:color="#E6FFFFFF" android:offset="0.5" />
+                            <item android:color="#00FFFFFF" android:offset="1" />
+                        </gradient>
+                    </aapt:attr>
+                </path>
+            </group>
+        </group>
+    </group>
 </vector>

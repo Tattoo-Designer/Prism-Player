@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Gem fades and scales in, then a sheen sweeps across it once (under 1s) -->
 <animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/ic_prism_splash_vector">
-    <target
-        android:name="triangle"
-        android:animation="@animator/prism_draw_triangle" />
-    <target
-        android:name="line"
-        android:animation="@animator/prism_shoot_line" />
+    <target android:name="gem" android:animation="@animator/prism_gem_in" />
+    <target android:name="body" android:animation="@animator/prism_fade_body" />
+    <target android:name="centre" android:animation="@animator/prism_fade_centre" />
+    <target android:name="right" android:animation="@animator/prism_fade_right" />
+    <target android:name="left" android:animation="@animator/prism_fade_left" />
+    <target android:name="outline" android:animation="@animator/prism_fade_outline" />
+    <target android:name="sheen" android:animation="@animator/prism_sheen" />
 </animated-vector>
