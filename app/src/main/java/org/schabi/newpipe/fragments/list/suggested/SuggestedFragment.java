@@ -61,6 +61,10 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     private static final int MAX_RESUME = 5;
     private static final String HIDDEN_CHANNELS_KEY = "vita_suggested_hidden_channels";
     private static final long CACHE_MILLIS = 10 * 60 * 1000L;
+    private static final long EXTRAS_MILLIS = 30 * 60 * 1000L;
+    // A source gets this long to answer; Home is shown once about two thirds have.
+    private static final long SOURCE_TIMEOUT_MILLIS = 8000L;
+    private static final double EARLY_FRACTION = 0.65;
 
     private static final int TYPE_ALL = 0;
     private static final int TYPE_VIDEO = 1;
@@ -98,7 +102,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         swipeRefresh.addView(content, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         swipeRefresh.setOnRefreshListener(() -> {
-            cache = null;
+            dropCache();
             reloadContent();
         });
         // Greeting, filter chips, hero card and the Continue row scroll with the list as its
@@ -117,6 +121,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                         false));
         header.setHero(hero);
         header.setResume(resumeEntries);
+        current = new java.lang.ref.WeakReference<>(this);
         swipeRefresh.setBackgroundColor(
                 org.schabi.newpipe.util.V2Ui.color(requireContext(), R.color.v2_ground));
         return swipeRefresh;
@@ -179,26 +184,6 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         }
     }
 
-    @Override
-    protected Single<SuggestedInfo> loadResult(final boolean forceLoad) {
-        final Context context = requireContext().getApplicationContext();
-        return Single.fromCallable(() -> {
-            // Reopening the tab within a few minutes reuses the last result; pull to refresh
-            // or a restart builds a fresh one.
-            final SuggestedInfo cached = cache;
-            if (!forceLoad && cached != null
-                    && System.currentTimeMillis() - cacheTime < CACHE_MILLIS) {
-                return takeHero(applyFilters(cached));
-            }
-            final SuggestedInfo fresh = buildSuggestions(context);
-            if (!fresh.getRelatedItems().isEmpty()) {
-                cache = fresh;
-                cacheTime = System.currentTimeMillis();
-            }
-            return takeHero(applyFilters(fresh));
-        }).subscribeOn(Schedulers.io());
-    }
-
     /** Pulls the first video out of the list; Home shows it as the big card on top. */
     private static SuggestedInfo takeHero(final SuggestedInfo info) {
         final List<InfoItem> items = new ArrayList<>(info.getRelatedItems());
@@ -213,7 +198,10 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         return new SuggestedInfo(info.getServiceId(), items);
     }
 
-    private static SuggestedInfo buildSuggestions(final Context context) {
+    private static Plan plan(final Context context, final boolean full) {
+        final int recentN = full ? 4 : 3;
+        final int olderN = full ? 5 : 2;
+        final int subN = full ? 5 : 3;
         final List<StreamStatisticsEntry> history = new ArrayList<>(
                 new HistoryRecordManager(context).getStreamStatistics().firstOrError()
                         .blockingGet());
@@ -271,7 +259,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         final List<String[]> starts = new ArrayList<>();
         final Set<String> startChannels = new HashSet<>();
         final Set<String> startUrls = new HashSet<>();
-        for (int i = 0; i < Math.min(4, history.size()); i++) {
+        for (int i = 0; i < Math.min(recentN, history.size()); i++) {
             final StreamStatisticsEntry entry = history.get(i);
             if (startUrls.add(entry.getStreamEntity().getUrl())) {
                 starts.add(new String[] {String.valueOf(entry.getStreamEntity().getServiceId()),
@@ -281,7 +269,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         }
         final java.util.Random random = new java.util.Random();
         final List<StreamStatisticsEntry> older = new ArrayList<>(
-                history.subList(Math.min(4, history.size()), history.size()));
+                history.subList(Math.min(recentN, history.size()), history.size()));
         older.sort((x, y) -> Double.compare(
                 -weight.getOrDefault(String.valueOf(x.getStreamEntity().getUploaderUrl()), 1)
                         * (0.4 + random.nextDouble()),
@@ -289,7 +277,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                         * (0.4 + random.nextDouble())));
         int olderPicked = 0;
         for (final StreamStatisticsEntry entry : older) {
-            if (olderPicked >= 5) {
+            if (olderPicked >= olderN) {
                 break;
             }
             if (startChannels.add(String.valueOf(entry.getStreamEntity().getUploaderUrl()))
@@ -304,7 +292,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         Collections.shuffle(shuffledFeed);
         int subPicked = 0;
         for (final org.schabi.newpipe.database.stream.StreamWithState entry : shuffledFeed) {
-            if (subPicked >= 5) {
+            if (subPicked >= subN) {
                 break;
             }
             if (startChannels.add(String.valueOf(entry.getStream().getUploaderUrl()))
@@ -315,25 +303,126 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             }
         }
 
+        return new Plan(watched, hiddenChannels, feed, starts);
+    }
+
+    /** What a Home build starts from: the local history and feed, and the videos to expand. */
+    private static final class Plan {
+        final Set<String> watched;
+        final Set<String> hiddenChannels;
+        final List<org.schabi.newpipe.database.stream.StreamWithState> feed;
+        final List<String[]> starts;
+
+        Plan(final Set<String> watched, final Set<String> hiddenChannels,
+             final List<org.schabi.newpipe.database.stream.StreamWithState> feed,
+             final List<String[]> starts) {
+            this.watched = watched;
+            this.hiddenChannels = hiddenChannels;
+            this.feed = feed;
+            this.starts = starts;
+        }
+    }
+
+    /**
+     * Builds the suggestions. Returns as soon as about two thirds of the sources answered (or
+     * after a few seconds); sources that answer later are merged in and handed to onLate.
+     * The result has no videos from the other services; those are mixed in by mixExtras.
+     */
+    private static SuggestedInfo buildSuggestions(final Context context, final boolean full,
+                                                  final java.util.function.Consumer<SuggestedInfo>
+                                                          onLate) {
+        final Plan plan = plan(context, full);
+        final int total = plan.starts.size();
+        final ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, total));
+        final java.util.concurrent.CompletionService<StreamInfo> completion =
+                new java.util.concurrent.ExecutorCompletionService<>(pool);
+        for (final String[] start : plan.starts) {
+            completion.submit(() -> ExtractorHelper.getStreamInfo(
+                    Integer.parseInt(start[0]), start[1], false).blockingGet());
+        }
+        final long t0 = System.currentTimeMillis();
+        final int needEarly = (int) Math.ceil(total * EARLY_FRACTION);
         final List<List<InfoItem>> sources = new ArrayList<>();
         int serviceId = ServiceList.YouTube.getServiceId();
-        // Fetch the related videos of all starting points in parallel.
-        final ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, starts.size()));
-        final List<Future<StreamInfo>> futures = new ArrayList<>();
-        for (final String[] start : starts) {
-            futures.add(pool.submit(() -> ExtractorHelper.getStreamInfo(
-                    Integer.parseInt(start[0]), start[1], false).blockingGet()));
-        }
-        for (final Future<StreamInfo> future : futures) {
-            try {
-                final StreamInfo info = future.get(25, TimeUnit.SECONDS);
-                serviceId = info.getServiceId();
-                sources.add(new ArrayList<>(info.getRelatedItems()));
-            } catch (final Exception ignored) {
-                // Skip a source that fails to load; the others still produce suggestions.
+        int finished = 0;
+        while (finished < total && finished < needEarly) {
+            final long left = SOURCE_TIMEOUT_MILLIS - (System.currentTimeMillis() - t0);
+            if (left <= 0) {
+                break;
             }
+            final Future<StreamInfo> future = pollQuietly(completion, left);
+            if (future == null) {
+                break;
+            }
+            finished++;
+            serviceId = collect(future, sources, serviceId);
         }
-        pool.shutdownNow();
+        final SuggestedInfo early = assemble(context, new ArrayList<>(sources), plan,
+                serviceId, true);
+        if (finished >= total || onLate == null) {
+            pool.shutdownNow();
+            return early;
+        }
+        // The slow sources get until the per-source timeout, then are merged in quietly.
+        final int[] lateService = {serviceId};
+        final int alreadyFinished = finished;
+        new Thread(() -> {
+            int done = alreadyFinished;
+            boolean any = false;
+            while (done < total) {
+                final long left = SOURCE_TIMEOUT_MILLIS - (System.currentTimeMillis() - t0);
+                if (left <= 0) {
+                    break;
+                }
+                final Future<StreamInfo> future = pollQuietly(completion, left);
+                if (future == null) {
+                    break;
+                }
+                done++;
+                final int before = sources.size();
+                lateService[0] = collect(future, sources, lateService[0]);
+                any |= sources.size() > before;
+            }
+            pool.shutdownNow();
+            if (any) {
+                onLate.accept(assemble(context, new ArrayList<>(sources), plan,
+                        lateService[0], true));
+            }
+        }, "suggested-late").start();
+        return early;
+    }
+
+    private static Future<StreamInfo> pollQuietly(
+            final java.util.concurrent.CompletionService<StreamInfo> completion,
+            final long millis) {
+        try {
+            return completion.poll(millis, TimeUnit.MILLISECONDS);
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
+    }
+
+    private static int collect(final Future<StreamInfo> future, final List<List<InfoItem>> sources,
+                               final int serviceId) {
+        try {
+            final StreamInfo info = future.get();
+            sources.add(new ArrayList<>(info.getRelatedItems()));
+            return info.getServiceId();
+        } catch (final Exception ignored) {
+            // Skip a source that fails to load; the others still produce suggestions.
+            return serviceId;
+        }
+    }
+
+    /** Merges the related videos of the sources with the stored feed into one Home list. */
+    private static SuggestedInfo assemble(final Context context,
+                                          final List<List<InfoItem>> sources, final Plan plan,
+                                          final int startServiceId, final boolean allowNetwork) {
+        final Set<String> watched = plan.watched;
+        final Set<String> hiddenChannels = plan.hiddenChannels;
+        final List<org.schabi.newpipe.database.stream.StreamWithState> feed = plan.feed;
+        int serviceId = startServiceId;
 
         // Round-robin over the sources so no single video dominates. At most two videos per
         // channel up front, anything from channels you pushed away goes last or is dropped.
@@ -424,7 +513,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         }
         merged.addAll(0, todayItems);
 
-        if (merged.isEmpty()) {
+        if (merged.isEmpty() && allowNetwork) {
             try {
                 final StreamingService service = ServiceList.YouTube;
                 final KioskInfo trending = KioskInfo.getInfo(service,
@@ -439,7 +528,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                 // Trending is unavailable; the search fallback below fills the feed.
             }
         }
-        if (merged.isEmpty()) {
+        if (merged.isEmpty() && allowNetwork) {
             // YouTube's Trending page is often unavailable. Fill a fresh install with popular
             // searches so the feed is never empty.
             for (final String query : new String[] {"popular music", "funny videos",
@@ -461,6 +550,16 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                     // That query failed; the others may still work.
                 }
             }
+        }
+        return mixExtras(new SuggestedInfo(serviceId, merged), Collections.emptyList());
+    }
+
+    /** Videos from the other built-in services: trending music and podcast searches. */
+    private static List<InfoItem> fetchExtras(final Context context) {
+        final Set<String> watched = new HashSet<>();
+        for (final StreamStatisticsEntry entry : new HistoryRecordManager(context)
+                .getStreamStatistics().firstOrError().blockingGet()) {
+            watched.add(entry.getStreamEntity().getUrl());
         }
         // Trending music from the other built-in services, mixed in below.
         // The five requests are independent, so they run side by side instead of one after the
@@ -512,12 +611,20 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         }
         for (final Future<?> future : extraFutures) {
             try {
-                future.get(25, TimeUnit.SECONDS);
+                future.get(12, TimeUnit.SECONDS);
             } catch (final Exception ignored) {
                 // A slow source is dropped; the others still show.
             }
         }
         extraPool.shutdownNow();
+        return new ArrayList<>(extras);
+    }
+
+    /** Sprinkles the extra videos into the list and moves livestreams to the back. */
+    private static SuggestedInfo mixExtras(final SuggestedInfo base, final List<InfoItem> extrasIn) {
+        final List<InfoItem> merged = base.getRelatedItems();
+        final int serviceId = base.getServiceId();
+        final List<InfoItem> extras = new ArrayList<>(extrasIn);
         // Livestreams go to the back; the order within each group is kept.
         final List<InfoItem> ordered = new ArrayList<>();
         final List<InfoItem> live = new ArrayList<>();
@@ -542,6 +649,203 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         }
         mixed.addAll(live);
         return new SuggestedInfo(serviceId, mixed);
+    }
+
+    // ------------------------------------------------------------------------------------
+    // Home loading: show something at once, then improve it quietly in the background.
+    // ------------------------------------------------------------------------------------
+
+    private static final java.util.concurrent.atomic.AtomicBoolean REBUILDING =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    private static final java.util.concurrent.atomic.AtomicBoolean FETCHING_EXTRAS =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    private static volatile SuggestedInfo lastBase;
+    private static volatile List<InfoItem> extrasCache;
+    private static volatile long extrasTime;
+    // Set when the list was cleared on purpose (a channel was hidden, a video marked), so the
+    // saved copy on disk must not be shown again.
+    private static volatile boolean skipDisk;
+    private static volatile java.lang.ref.WeakReference<SuggestedFragment> current =
+            new java.lang.ref.WeakReference<>(null);
+
+    private static void dropCache() {
+        cache = (SuggestedInfo) null;
+        skipDisk = true;
+    }
+
+    @Override
+    protected Single<SuggestedInfo> loadResult(final boolean forceLoad) {
+        final Context context = requireContext().getApplicationContext();
+        return Single.fromCallable(() -> {
+            SuggestedInfo cached = cache;
+            boolean fromDisk = false;
+            if (!forceLoad && cached == null && !skipDisk) {
+                cached = loadFromDisk(context);
+                fromDisk = cached != null;
+            }
+            if (!forceLoad && cached != null) {
+                if (fromDisk) {
+                    // Only the Continue row is needed from the local database.
+                    plan(context, false);
+                }
+                if (System.currentTimeMillis() - cacheTime >= CACHE_MILLIS) {
+                    refreshInBackground(context, false);
+                }
+                return takeHero(applyFilters(cached));
+            }
+            if (!forceLoad) {
+                // Nothing to show yet: start with the stored feed, build the rest behind it.
+                final SuggestedInfo quick = assemble(context, new ArrayList<>(),
+                        plan(context, false), ServiceList.YouTube.getServiceId(), false);
+                if (!quick.getRelatedItems().isEmpty()) {
+                    refreshInBackground(context, false);
+                    return takeHero(applyFilters(quick));
+                }
+            }
+            if (forceLoad) {
+                extrasCache = null;
+            }
+            final SuggestedInfo base = buildSuggestions(context, forceLoad,
+                    late -> publish(context, late));
+            return takeHero(applyFilters(publishQuiet(context, base)));
+        }).subscribeOn(Schedulers.io());
+    }
+
+    private static SuggestedInfo loadFromDisk(final Context context) {
+        final SuggestedDisk.Saved saved = SuggestedDisk.load(context);
+        if (saved == null) {
+            return null;
+        }
+        PODCAST_URLS.addAll(saved.podcasts);
+        final Set<String> hidden = PreferenceManager.getDefaultSharedPreferences(context)
+                .getStringSet(HIDDEN_CHANNELS_KEY, Collections.emptySet());
+        final List<InfoItem> kept = new ArrayList<>();
+        for (final InfoItem item : saved.items) {
+            if (item instanceof StreamInfoItem
+                    && !hidden.contains(((StreamInfoItem) item).getUploaderUrl())
+                    && !org.schabi.newpipe.util.InterestProfile
+                    .isDisliked(context, item.getUrl())) {
+                kept.add(item);
+            }
+        }
+        if (kept.isEmpty()) {
+            return null;
+        }
+        final SuggestedInfo info = new SuggestedInfo(ServiceList.YouTube.getServiceId(), kept);
+        cache = info;
+        cacheTime = saved.savedAt;
+        if (!saved.extras.isEmpty()) {
+            extrasCache = saved.extras;
+            extrasTime = saved.savedAt;
+        }
+        return info;
+    }
+
+    /** Keeps the result, saves it for the next start and, if needed, fetches the extras. */
+    private static SuggestedInfo publishQuiet(final Context context, final SuggestedInfo base) {
+        lastBase = base;
+        final List<InfoItem> extras = extrasCache;
+        final SuggestedInfo mixed = extras == null ? base : mixExtras(base, extras);
+        if (!mixed.getRelatedItems().isEmpty()) {
+            cache = mixed;
+            cacheTime = System.currentTimeMillis();
+            skipDisk = false;
+            SuggestedDisk.save(context, mixed.getRelatedItems(), extras, PODCAST_URLS);
+        }
+        fetchExtrasInBackground(context);
+        return mixed;
+    }
+
+    private static void publish(final Context context, final SuggestedInfo base) {
+        postSwap(publishQuiet(context, base));
+    }
+
+    private static void refreshInBackground(final Context context, final boolean full) {
+        if (!REBUILDING.compareAndSet(false, true)) {
+            return;
+        }
+        new Thread(() -> {
+            try {
+                publish(context, buildSuggestions(context, full, late -> publish(context, late)));
+            } catch (final Exception ignored) {
+                // The list on screen stays as it is.
+            } finally {
+                REBUILDING.set(false);
+            }
+        }, "suggested-refresh").start();
+    }
+
+    /** Trending music and podcast searches of the other services come after the main list. */
+    private static void fetchExtrasInBackground(final Context context) {
+        if (extrasCache != null && System.currentTimeMillis() - extrasTime < EXTRAS_MILLIS) {
+            return;
+        }
+        if (!FETCHING_EXTRAS.compareAndSet(false, true)) {
+            return;
+        }
+        new Thread(() -> {
+            try {
+                final List<InfoItem> extras = fetchExtras(context);
+                extrasCache = extras;
+                extrasTime = System.currentTimeMillis();
+                final SuggestedInfo base = lastBase;
+                if (base != null && !extras.isEmpty()) {
+                    final SuggestedInfo mixed = mixExtras(base, extras);
+                    cache = mixed;
+                    SuggestedDisk.save(context, mixed.getRelatedItems(), extras, PODCAST_URLS);
+                    postSwap(mixed);
+                }
+            } catch (final Exception ignored) {
+                // The other services are optional.
+            } finally {
+                FETCHING_EXTRAS.set(false);
+            }
+        }, "suggested-extras").start();
+    }
+
+    private static void postSwap(final SuggestedInfo info) {
+        final SuggestedFragment fragment = current.get();
+        if (fragment != null) {
+            fragment.swapResult(info);
+        }
+    }
+
+    /** Replaces the list on screen without a spinner, unless the reader has scrolled down. */
+    private void swapResult(final SuggestedInfo info) {
+        final androidx.fragment.app.FragmentActivity activity = getActivity();
+        if (activity == null) {
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            if (!isAdded() || infoListAdapter == null || itemsList == null) {
+                return;
+            }
+            final RecyclerView.LayoutManager manager = itemsList.getLayoutManager();
+            if (manager instanceof androidx.recyclerview.widget.LinearLayoutManager
+                    && ((androidx.recyclerview.widget.LinearLayoutManager) manager)
+                    .findFirstVisibleItemPosition() > 1) {
+                return;
+            }
+            final SuggestedInfo shown = takeHero(applyFilters(info));
+            if (shown.getRelatedItems().isEmpty()) {
+                return;
+            }
+            infoListAdapter.clearStreamItemList();
+            infoListAdapter.addInfoItemList(shown.getRelatedItems());
+            currentInfo = shown;
+            if (header != null) {
+                header.setHero(hero);
+                header.setResume(resumeEntries);
+            }
+        });
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (current.get() == this) {
+            current = new java.lang.ref.WeakReference<>(null);
+        }
+        super.onDestroyView();
     }
 
     /**
@@ -572,7 +876,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
 
     /** Drops the cached suggestions so the next Home load is rebuilt. */
     public static void invalidate() {
-        cache = null;
+        dropCache();
     }
 
     private static boolean typeMatches(final InfoItem item) {
@@ -669,7 +973,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                             prefs.getStringSet(HIDDEN_CHANNELS_KEY, Collections.emptySet()));
                     hidden.add(item.getUploaderUrl());
                     prefs.edit().putStringSet(HIDDEN_CHANNELS_KEY, hidden).apply();
-                    cache = null;
+                    dropCache();
                     items.remove(position);
                     infoListAdapter.notifyItemRemoved(position + 1);
                     Snackbar.make(itemsList,
@@ -680,7 +984,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                                         HIDDEN_CHANNELS_KEY, Collections.emptySet()));
                                 restored.remove(item.getUploaderUrl());
                                 prefs.edit().putStringSet(HIDDEN_CHANNELS_KEY, restored).apply();
-                                cache = null;
+                                dropCache();
                                 final int at = Math.min(position, items.size());
                                 items.add(at, item);
                                 infoListAdapter.notifyItemInserted(at + 1);
@@ -717,13 +1021,13 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     @Override
     public boolean onOptionsItemSelected(@NonNull final MenuItem item) {
         if (item.getItemId() == MENU_REFRESH) {
-            cache = null;
+            dropCache();
             reloadContent();
             return true;
         } else if (item.getItemId() == MENU_UNHIDE) {
             PreferenceManager.getDefaultSharedPreferences(requireContext()).edit()
                     .remove(HIDDEN_CHANNELS_KEY).apply();
-            cache = null;
+            dropCache();
             Toast.makeText(requireContext(), R.string.suggested_unhidden,
                     Toast.LENGTH_SHORT).show();
             reloadContent();
