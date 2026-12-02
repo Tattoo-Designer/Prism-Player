@@ -4,7 +4,11 @@
 <p align="center"><a href="https://tattoo-designer.github.io/prism-launcher/player.html">Website</a> · <a href="https://github.com/Tattoo-Designer/Prism-Player/releases/latest">Download APK</a> · <a href="https://ko-fi.com/prismapps">Support on Ko-fi</a></p>
 
 ## What it is
-- A redesigned interface on NewPipe's engine: translucent cards, a bottom dock, Everything / Video / Music / Podcasts chips.
+- A redesigned interface on NewPipe's engine: a dark glass look with a lilac accent, a bottom dock (Home, Search, Listen, Library) and a gem logo.
+- Home suggestions that learn from your subscriptions and what you watch, not only the last few videos. Today's uploads from your channels sit at the top, and "I don't like this" in the three-dot menu shows you less of that kind of video.
+- Autoplay that does not loop: it skips anything you already started or just played.
+- Subscriptions refresh in the background, so the feed is ready when you open the app.
+- Listen: podcasts from any RSS link and free public-domain audiobooks from LibriVox, searchable by title or author.
 - Five backgrounds: Prism Classic, Ink, Violet, Blue and Aurora (slow colour drift).
 - Music that looks like music, with square art and its own tab.
 - YouTube, SoundCloud, PeerTube, Bandcamp and media.ccc.de, with background play and downloads.
