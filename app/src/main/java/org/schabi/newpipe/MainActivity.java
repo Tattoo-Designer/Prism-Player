@@ -168,6 +168,9 @@ public class MainActivity extends AppCompatActivity {
         sharedPrefEditor = sharedPreferences.edit();
 
         mainBinding = ActivityMainBinding.inflate(getLayoutInflater());
+        // Keep the subscription feed fresh without waiting for the Feed page to be opened.
+        org.schabi.newpipe.local.feed.service.FeedRefreshWorker.schedule(this);
+        org.schabi.newpipe.local.feed.service.FeedRefreshWorker.runNowIfStale(this);
         drawerLayoutBinding = mainBinding.drawerLayout;
         drawerHeaderBinding = DrawerHeaderBinding.bind(drawerLayoutBinding.navigation
                 .getHeaderView(0));
@@ -286,6 +289,9 @@ public class MainActivity extends AppCompatActivity {
 
     private static volatile int topInset;
 
+    /** Set by the video page so it can re-place the player sheet when the insets change. */
+    public static volatile Runnable onInsetsChanged;
+
     public static int getTopInset() {
         return topInset;
     }
@@ -331,6 +337,10 @@ public class MainActivity extends AppCompatActivity {
                     final View dock = findViewById(R.id.main_tab_layout);
                     if (dock != null) {
                         dock.setPadding(0, 0, 0, bars.bottom);
+                    }
+                    final Runnable changed = onInsetsChanged;
+                    if (changed != null) {
+                        view.post(changed);
                     }
                     return insets;
                 });

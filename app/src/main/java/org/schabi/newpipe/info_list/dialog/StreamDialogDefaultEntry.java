@@ -45,6 +45,17 @@ import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
  * </p>
  */
 public enum StreamDialogDefaultEntry {
+    /**
+     * Marks the video as unwanted: it is hidden and similar videos are suggested less.
+     */
+    NOT_INTERESTED(R.string.not_interested, (fragment, item) -> {
+        final Context ctx = fragment.requireContext().getApplicationContext();
+        org.schabi.newpipe.util.InterestProfile.dislike(ctx, item);
+        org.schabi.newpipe.fragments.list.suggested.SuggestedFragment.invalidate();
+        android.widget.Toast.makeText(ctx, R.string.not_interested_done,
+                android.widget.Toast.LENGTH_SHORT).show();
+    }),
+
     SHOW_CHANNEL_DETAILS(R.string.show_channel_details, (fragment, item) ->
             fetchUploaderUrlIfSparse(fragment.requireContext(), item.getServiceId(), item.getUrl(),
                     item.getUploaderUrl(), url -> openChannelFragment(fragment, item, url))

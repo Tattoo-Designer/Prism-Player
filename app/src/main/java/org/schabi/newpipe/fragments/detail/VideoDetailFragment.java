@@ -407,6 +407,8 @@ public final class VideoDetailFragment
     @Override
     public void onDestroy() {
         super.onDestroy();
+        org.schabi.newpipe.MainActivity.onInsetsChanged = null;
+        stopOrientationRelease();
 
         // Stop the service when user leaves the app with double back press
         // if video player is selected. Otherwise unbind
@@ -2155,6 +2157,57 @@ public final class VideoDetailFragment
                 : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
 
         activity.setRequestedOrientation(newOrientation);
+        releaseOrientationWhenMatched(!isLandscape);
+    }
+
+    private android.view.OrientationEventListener orientationRelease;
+    private final Handler orientationReleaseHandler = new Handler();
+
+    /**
+     * After the rotate button forces an orientation, hand control back to the sensor once the
+     * phone really is held that way, or after a few seconds. Without this the forced
+     * orientation stayed and the screen could not be rotated back.
+     */
+    private void releaseOrientationWhenMatched(final boolean wantLandscape) {
+        stopOrientationRelease();
+        if (activity == null || globalScreenOrientationLocked(activity)) {
+            return;
+        }
+        orientationRelease = new android.view.OrientationEventListener(activity) {
+            @Override
+            public void onOrientationChanged(final int degrees) {
+                if (degrees == ORIENTATION_UNKNOWN) {
+                    return;
+                }
+                final boolean land = (degrees >= 60 && degrees <= 120)
+                        || (degrees >= 240 && degrees <= 300);
+                final boolean port = degrees <= 30 || degrees >= 330
+                        || (degrees >= 150 && degrees <= 210);
+                if ((wantLandscape && land) || (!wantLandscape && port)) {
+                    freeOrientation();
+                }
+            }
+        };
+        if (orientationRelease.canDetectOrientation()) {
+            orientationRelease.enable();
+        }
+        orientationReleaseHandler.postDelayed(this::freeOrientation, 6000);
+    }
+
+    private void freeOrientation() {
+        stopOrientationRelease();
+        if (activity != null && !DeviceUtils.isTablet(activity)
+                && !globalScreenOrientationLocked(activity)) {
+            activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        }
+    }
+
+    private void stopOrientationRelease() {
+        orientationReleaseHandler.removeCallbacksAndMessages(null);
+        if (orientationRelease != null) {
+            orientationRelease.disable();
+            orientationRelease = null;
+        }
     }
 
     /*
@@ -2676,12 +2729,15 @@ public final class VideoDetailFragment
         // The sheet peeks a little higher than its bar because of the gesture bar inset.
         final int shift = slot > 0 ? Math.max(0, slot - org.schabi.newpipe.MainActivity
                 .getNavigationBarInset()) : 0;
-        sheet.setTranslationY(-shift * (1f - open));
+        sheet.setTranslationY(isFullscreen() ? 0f : -shift * (1f - open));
         // The picture starts below the status bar only while the player is open; the collapsed
         // bar shows the top of the video from the very first pixel.
         if (binding != null) {
             final View page = binding.getRoot().getChildAt(0);
-            final int want = (int) (org.schabi.newpipe.MainActivity.getTopInset() * open);
+            // In fullscreen the picture covers the whole window, so no stale portrait inset
+            // may push it down (that left part of the player off screen after a rotation).
+            final int want = isFullscreen() || DeviceUtils.isLandscape(requireContext())
+                    ? 0 : (int) (org.schabi.newpipe.MainActivity.getTopInset() * open);
             if (page.getPaddingTop() != want) {
                 page.setPadding(page.getPaddingLeft(), want, page.getPaddingRight(),
                         page.getPaddingBottom());
@@ -2860,6 +2916,18 @@ public final class VideoDetailFragment
         };
 
         bottomSheetBehavior.addBottomSheetCallback(bottomSheetCallback);
+        // After a rotation the system sends new insets a moment late; place the sheet again.
+        org.schabi.newpipe.MainActivity.onInsetsChanged = () -> {
+            if (binding == null || bottomSheetBehavior == null || activity == null) {
+                return;
+            }
+            final int state = bottomSheetBehavior.getState();
+            if (state == BottomSheetBehavior.STATE_EXPANDED) {
+                placeSheet(1f);
+            } else if (state == BottomSheetBehavior.STATE_COLLAPSED) {
+                placeSheet(0f);
+            }
+        };
 
         // User opened a new page and the player will hide itself
         activity.getSupportFragmentManager().addOnBackStackChangedListener(() -> {

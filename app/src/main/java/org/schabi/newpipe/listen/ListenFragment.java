@@ -613,9 +613,25 @@ public class ListenFragment extends Fragment {
         final int id = ++loadId;
         new Thread(() -> {
             try {
-                final String api = "https://librivox.org/api/feed/audiobooks?format=json&limit=25"
-                        + "&title=%5E" + URLEncoder.encode(query, "UTF-8");
-                final JSONArray books = new JSONObject(readAll(open(api))).getJSONArray("books");
+                final String q = URLEncoder.encode(query, "UTF-8");
+                final String base = "https://librivox.org/api/feed/audiobooks?format=json&limit=25";
+                // LibriVox answers 404 when nothing matches, so each try may come back empty.
+                // Try the title start, then any word of the title, then the author's last name.
+                final String last = query.substring(query.lastIndexOf(' ') + 1);
+                final JSONArray books = new JSONArray();
+                final java.util.Set<String> seenIds = new java.util.HashSet<>();
+                for (final String tail : new String[] {"&title=%5E" + q, "&title=" + q,
+                        "&author=" + URLEncoder.encode(last, "UTF-8")}) {
+                    final JSONArray part = searchBooks(base + tail);
+                    for (int i = 0; i < part.length(); i++) {
+                        if (seenIds.add(part.getJSONObject(i).optString("id"))) {
+                            books.put(part.getJSONObject(i));
+                        }
+                    }
+                    if (books.length() >= 10) {
+                        break;
+                    }
+                }
                 final List<String> texts = new ArrayList<>();
                 final List<Runnable> actions = new ArrayList<>();
                 for (int i = 0; i < books.length(); i++) {
@@ -642,6 +658,21 @@ public class ListenFragment extends Fragment {
                 });
             }
         }).start();
+    }
+
+    private static JSONArray searchBooks(final String api) {
+        try {
+            final JSONObject result = new JSONObject(readAll(open(api)));
+            return result.optJSONArray("books") == null
+                    ? new JSONArray() : result.getJSONArray("books");
+        } catch (final IOException e) {
+            if (String.valueOf(e.getMessage()).startsWith("HTTP 404")) {
+                return new JSONArray();
+            }
+            throw new RuntimeException(e);
+        } catch (final Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 
     private static RssFeed loadFeed(final String rssUrl) throws Exception {

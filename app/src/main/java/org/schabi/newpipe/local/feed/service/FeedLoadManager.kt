@@ -67,7 +67,8 @@ class FeedLoadManager(private val context: Context) {
         val defaultSharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
         val useFeedExtractor = defaultSharedPreferences.getBoolean(
             context.getString(R.string.feed_use_dedicated_fetch_method_key),
-            false
+            // The channel's own feed is one small request per channel instead of two big ones.
+            true
         )
 
         val outdatedThreshold = if (ignoreOutdatedThreshold) {
@@ -267,6 +268,7 @@ class FeedLoadManager(private val context: Context) {
     private fun postProcessFeed() = Completable.fromRunnable {
         FeedEventManager.postEvent(FeedEventManager.Event.ProgressEvent(R.string.feed_processing_message))
         feedDatabaseManager.removeOrphansOrOlderStreams()
+        org.schabi.newpipe.fragments.list.suggested.SuggestedFragment.invalidate()
 
         FeedEventManager.postEvent(FeedEventManager.Event.SuccessResultEvent(feedResultsHolder.itemsErrors))
     }.doOnSubscribe {
@@ -353,7 +355,7 @@ class FeedLoadManager(private val context: Context) {
         /**
          * How many extractions will be running in parallel.
          */
-        private const val PARALLEL_EXTRACTIONS = 3
+        private const val PARALLEL_EXTRACTIONS = 6
 
         /**
          * How many YouTube extractions to perform before waiting [DELAY_BETWEEN_BATCHES_MILLIS]

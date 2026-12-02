@@ -242,17 +242,87 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         }
         resumeEntries = resume;
 
+        // Latest uploads of the channels you subscribe to. They are also used below as starting
+        // points, so what you follow shapes the suggestions, not only what you watched last.
+        final List<org.schabi.newpipe.database.stream.StreamWithState> feed = new ArrayList<>();
+        try {
+            feed.addAll(new org.schabi.newpipe.local.feed.FeedDatabaseManager(context)
+                    .getStreams(org.schabi.newpipe.database.feed.model.FeedGroupEntity
+                            .GROUP_ALL_ID, false, true, false).blockingGet());
+        } catch (final Exception ignored) {
+            // No subscriptions or no feed yet.
+        }
+
+        // How much each channel interests you: watched often or to the end counts more.
+        final java.util.Map<String, Integer> weight = new java.util.HashMap<>();
+        for (final StreamStatisticsEntry entry : history) {
+            final String channel = entry.getStreamEntity().getUploaderUrl();
+            if (channel == null) {
+                continue;
+            }
+            final long duration = entry.getStreamEntity().getDuration() * 1000L;
+            final int w = 1 + (int) Math.min(entry.getWatchCount(), 3)
+                    + (duration > 0 && entry.getProgressMillis() * 2 >= duration ? 2 : 0);
+            weight.merge(channel, w, Integer::sum);
+        }
+
+        // Starting points: the latest watched, a weighted random pick from older history so
+        // long-term interests come back, and the newest video of some subscribed channels.
+        final List<String[]> starts = new ArrayList<>();
+        final Set<String> startChannels = new HashSet<>();
+        final Set<String> startUrls = new HashSet<>();
+        for (int i = 0; i < Math.min(4, history.size()); i++) {
+            final StreamStatisticsEntry entry = history.get(i);
+            if (startUrls.add(entry.getStreamEntity().getUrl())) {
+                starts.add(new String[] {String.valueOf(entry.getStreamEntity().getServiceId()),
+                        entry.getStreamEntity().getUrl()});
+                startChannels.add(String.valueOf(entry.getStreamEntity().getUploaderUrl()));
+            }
+        }
+        final java.util.Random random = new java.util.Random();
+        final List<StreamStatisticsEntry> older = new ArrayList<>(
+                history.subList(Math.min(4, history.size()), history.size()));
+        older.sort((x, y) -> Double.compare(
+                -weight.getOrDefault(String.valueOf(x.getStreamEntity().getUploaderUrl()), 1)
+                        * (0.4 + random.nextDouble()),
+                -weight.getOrDefault(String.valueOf(y.getStreamEntity().getUploaderUrl()), 1)
+                        * (0.4 + random.nextDouble())));
+        int olderPicked = 0;
+        for (final StreamStatisticsEntry entry : older) {
+            if (olderPicked >= 5) {
+                break;
+            }
+            if (startChannels.add(String.valueOf(entry.getStreamEntity().getUploaderUrl()))
+                    && startUrls.add(entry.getStreamEntity().getUrl())) {
+                starts.add(new String[] {String.valueOf(entry.getStreamEntity().getServiceId()),
+                        entry.getStreamEntity().getUrl()});
+                olderPicked++;
+            }
+        }
+        final List<org.schabi.newpipe.database.stream.StreamWithState> shuffledFeed =
+                new ArrayList<>(feed);
+        Collections.shuffle(shuffledFeed);
+        int subPicked = 0;
+        for (final org.schabi.newpipe.database.stream.StreamWithState entry : shuffledFeed) {
+            if (subPicked >= 5) {
+                break;
+            }
+            if (startChannels.add(String.valueOf(entry.getStream().getUploaderUrl()))
+                    && startUrls.add(entry.getStream().getUrl())) {
+                starts.add(new String[] {String.valueOf(entry.getStream().getServiceId()),
+                        entry.getStream().getUrl()});
+                subPicked++;
+            }
+        }
+
         final List<List<InfoItem>> sources = new ArrayList<>();
         int serviceId = ServiceList.YouTube.getServiceId();
-        // Fetch the related videos of the recent history in parallel.
-        final int count = Math.min(HISTORY_SOURCES, history.size());
-        final ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, count));
+        // Fetch the related videos of all starting points in parallel.
+        final ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, starts.size()));
         final List<Future<StreamInfo>> futures = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            final StreamStatisticsEntry entry = history.get(i);
+        for (final String[] start : starts) {
             futures.add(pool.submit(() -> ExtractorHelper.getStreamInfo(
-                    entry.getStreamEntity().getServiceId(),
-                    entry.getStreamEntity().getUrl(), false).blockingGet()));
+                    Integer.parseInt(start[0]), start[1], false).blockingGet()));
         }
         for (final Future<StreamInfo> future : futures) {
             try {
@@ -265,7 +335,12 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         }
         pool.shutdownNow();
 
+        // Round-robin over the sources so no single video dominates. At most two videos per
+        // channel up front, anything from channels you pushed away goes last or is dropped.
         final List<InfoItem> merged = new ArrayList<>();
+        final List<InfoItem> overflow = new ArrayList<>();
+        final List<InfoItem> demoted = new ArrayList<>();
+        final java.util.Map<String, Integer> perChannel = new java.util.HashMap<>();
         final Set<String> seen = new HashSet<>();
         for (int round = 0; merged.size() < MAX_ITEMS; round++) {
             boolean any = false;
@@ -275,36 +350,62 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                 }
                 any = true;
                 final InfoItem item = source.get(round);
-                if (item instanceof StreamInfoItem && !watched.contains(item.getUrl())
-                        && !hiddenChannels.contains(
-                                ((StreamInfoItem) item).getUploaderUrl())
-                        && seen.add(item.getUrl())) {
-                    merged.add(item);
+                if (!(item instanceof StreamInfoItem) || watched.contains(item.getUrl())
+                        || hiddenChannels.contains(((StreamInfoItem) item).getUploaderUrl())
+                        || !seen.add(item.getUrl())
+                        || org.schabi.newpipe.util.InterestProfile
+                        .isDisliked(context, item.getUrl())) {
+                    continue;
                 }
+                final int penalty = org.schabi.newpipe.util.InterestProfile
+                        .penalty(context, (StreamInfoItem) item);
+                if (penalty >= 6) {
+                    continue;
+                }
+                if (penalty > 0) {
+                    demoted.add(item);
+                    continue;
+                }
+                final int taken = perChannel.merge(
+                        String.valueOf(((StreamInfoItem) item).getUploaderUrl()), 1,
+                        Integer::sum);
+                (taken > 2 ? overflow : merged).add(item);
             }
             if (!any) {
                 break;
             }
         }
+        merged.addAll(overflow);
+        merged.addAll(demoted);
 
-        // Latest videos from the channels you subscribe to: one after every two of the
-        // suggestions based on what you watched.
+        // Videos uploaded today by your channels go to the very top; older uploads from them
+        // are mixed in, one after every two suggestions.
+        final java.time.OffsetDateTime dayAgo = java.time.OffsetDateTime.now().minusHours(24);
+        final List<InfoItem> todayItems = new ArrayList<>();
         final List<InfoItem> subscriptionItems = new ArrayList<>();
-        try {
-            final List<org.schabi.newpipe.database.stream.StreamWithState> feed =
-                    new org.schabi.newpipe.local.feed.FeedDatabaseManager(context)
-                            .getStreams(org.schabi.newpipe.database.feed.model.FeedGroupEntity
-                                    .GROUP_ALL_ID, false, true, false).blockingGet();
-            for (final org.schabi.newpipe.database.stream.StreamWithState entry : feed) {
-                final InfoItem item = entry.getStream().toStreamInfoItem();
-                if (subscriptionItems.size() < 40 && !watched.contains(item.getUrl())
-                        && !hiddenChannels.contains(((StreamInfoItem) item).getUploaderUrl())
-                        && seen.add(item.getUrl())) {
-                    subscriptionItems.add(item);
+        for (final org.schabi.newpipe.database.stream.StreamWithState entry : feed) {
+            final InfoItem item = entry.getStream().toStreamInfoItem();
+            if (watched.contains(item.getUrl())
+                    || org.schabi.newpipe.util.InterestProfile.isDisliked(context, item.getUrl())
+                    || !seen.add(item.getUrl())) {
+                // A suggestion may already hold it; today's uploads still move up below.
+                if (!watched.contains(item.getUrl()) && entry.getStream().getUploadDate() != null
+                        && entry.getStream().getUploadDate().isAfter(dayAgo)
+                        && !org.schabi.newpipe.util.InterestProfile
+                        .isDisliked(context, item.getUrl())) {
+                    merged.remove(item);
+                    merged.removeIf(m -> m.getUrl().equals(item.getUrl()));
+                    todayItems.add(item);
                 }
+                continue;
             }
-        } catch (final Exception ignored) {
-            // No subscriptions or no feed yet; the other suggestions still show.
+            if (entry.getStream().getUploadDate() != null
+                    && entry.getStream().getUploadDate().isAfter(dayAgo)) {
+                todayItems.add(item);
+            } else if (subscriptionItems.size() < 40
+                    && !hiddenChannels.contains(((StreamInfoItem) item).getUploaderUrl())) {
+                subscriptionItems.add(item);
+            }
         }
         if (!subscriptionItems.isEmpty()) {
             final List<InfoItem> withSubs = new ArrayList<>();
@@ -321,6 +422,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             merged.clear();
             merged.addAll(withSubs);
         }
+        merged.addAll(0, todayItems);
 
         if (merged.isEmpty()) {
             try {
@@ -451,19 +553,26 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     public static List<InfoItem> autoplayCandidates(final List<InfoItem> related) {
         final List<InfoItem> pool = new ArrayList<>();
         for (final InfoItem item : related) {
-            if (typeMatches(item)) {
+            if (typeMatches(item) && !org.schabi.newpipe.util.InterestProfile
+                    .skipForAutoplay(item.getUrl())) {
                 pool.add(item);
             }
         }
         final SuggestedInfo cached = cache;
         if (pool.isEmpty() && cached != null) {
             for (final InfoItem item : cached.getRelatedItems()) {
-                if (typeMatches(item)) {
+                if (typeMatches(item) && !org.schabi.newpipe.util.InterestProfile
+                        .skipForAutoplay(item.getUrl())) {
                     pool.add(item);
                 }
             }
         }
         return pool;
+    }
+
+    /** Drops the cached suggestions so the next Home load is rebuilt. */
+    public static void invalidate() {
+        cache = null;
     }
 
     private static boolean typeMatches(final InfoItem item) {

@@ -177,6 +177,9 @@ public final class PlayerHelper {
     @Nullable
     public static PlayQueue autoQueueOf(@NonNull final StreamInfo info,
                                         @NonNull final List<PlayQueueItem> existingItems) {
+        // Never bounce back to something just played: remember the current video first.
+        org.schabi.newpipe.util.InterestProfile.rememberPlayed(info.getUrl());
+        org.schabi.newpipe.util.InterestProfile.refreshStartedAsync();
         final Set<String> urls = existingItems.stream()
                 .map(PlayQueueItem::getUrl)
                 .collect(Collectors.toUnmodifiableSet());
@@ -193,6 +196,7 @@ public final class PlayerHelper {
 
         if (relatedItems.get(0) instanceof StreamInfoItem
                 && !urls.contains(relatedItems.get(0).getUrl())) {
+            org.schabi.newpipe.util.InterestProfile.rememberPlayed(relatedItems.get(0).getUrl());
             return getAutoQueuedSinglePlayQueue((StreamInfoItem) relatedItems.get(0));
         }
 
@@ -204,8 +208,11 @@ public final class PlayerHelper {
         }
 
         Collections.shuffle(autoQueueItems);
-        return autoQueueItems.isEmpty()
-                ? null : getAutoQueuedSinglePlayQueue(autoQueueItems.get(0));
+        if (autoQueueItems.isEmpty()) {
+            return null;
+        }
+        org.schabi.newpipe.util.InterestProfile.rememberPlayed(autoQueueItems.get(0).getUrl());
+        return getAutoQueuedSinglePlayQueue(autoQueueItems.get(0));
     }
 
     // endregion

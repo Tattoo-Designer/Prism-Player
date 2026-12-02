@@ -43,6 +43,8 @@
     <string name="suggested_refresh">Refresh suggestions</string>
     <string name="suggested_unhide">Show hidden channels again</string>
     <string name="suggested_unhidden">Hidden channels are back</string>
+    <string name="not_interested">I don\'t like this</string>
+    <string name="not_interested_done">Okay, you\'ll see less like this</string>
     <string name="suggested_hidden">Hiding videos from %s</string>
     <string name="autoplay_short">Autoplay</string>
     <string name="queue_edit">Edit queue</string>
