@@ -482,6 +482,115 @@ public class MainActivity extends AppCompatActivity {
         return true;
     }
 
+    private interface SheetAction {
+        void run() throws Exception;
+    }
+
+    /** Opens the v2 "more" bottom sheet that replaces the side drawer. */
+    public void showMoreSheet() {
+        final com.google.android.material.bottomsheet.BottomSheetDialog dialog =
+                new com.google.android.material.bottomsheet.BottomSheetDialog(this);
+        final View sheet = getLayoutInflater().inflate(R.layout.v2_more_sheet, null);
+        final android.widget.GridLayout grid = sheet.findViewById(R.id.v2_sheet_grid);
+
+        addSheetTile(grid, dialog, R.drawable.ic_settings, R.string.settings,
+                () -> NavigationHelper.openSettings(this));
+        addSheetTile(grid, dialog, R.drawable.ic_podcasts, "Podcasts & books",
+                () -> NavigationHelper.openListenFragment(getSupportFragmentManager()));
+        final String liveKiosk = findLiveKioskId();
+        if (liveKiosk != null) {
+            addSheetTile(grid, dialog, R.drawable.ic_live_tv, "Live", () -> {
+                final StreamingService s = ServiceHelper.getSelectedService(this);
+                NavigationHelper.openKioskFragment(getSupportFragmentManager(),
+                        s.getServiceId(), liveKiosk);
+            });
+        }
+        addSheetTile(grid, dialog, R.drawable.ic_history, R.string.action_history,
+                () -> NavigationHelper.openStatisticFragment(getSupportFragmentManager()));
+        addSheetTile(grid, dialog, R.drawable.ic_file_download, R.string.downloads,
+                () -> NavigationHelper.openDownloads(this));
+        addSheetTile(grid, dialog, R.drawable.ic_info_outline, R.string.tab_about,
+                () -> NavigationHelper.openAbout(this));
+
+        final android.widget.TextView source = sheet.findViewById(R.id.v2_sheet_source_text);
+        source.setText("Source: " + ServiceHelper.getSelectedService(this)
+                .getServiceInfo().getName());
+        sheet.findViewById(R.id.v2_sheet_source).setOnClickListener(v -> {
+            dialog.dismiss();
+            showSourcePicker();
+        });
+
+        dialog.setContentView(sheet);
+        final View parent = (View) sheet.getParent();
+        if (parent != null) {
+            parent.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        }
+        dialog.setOnShowListener(d -> {
+            final View bs = dialog.findViewById(
+                    com.google.android.material.R.id.design_bottom_sheet);
+            if (bs != null) {
+                BottomSheetBehavior.from(bs).setState(BottomSheetBehavior.STATE_EXPANDED);
+            }
+        });
+        dialog.show();
+    }
+
+    private void addSheetTile(final android.widget.GridLayout grid,
+                              final com.google.android.material.bottomsheet.BottomSheetDialog dlg,
+                              final int icon, final int label, final SheetAction action) {
+        addSheetTile(grid, dlg, icon, getString(label), action);
+    }
+
+    private void addSheetTile(final android.widget.GridLayout grid,
+                              final com.google.android.material.bottomsheet.BottomSheetDialog dlg,
+                              final int icon, final String label, final SheetAction action) {
+        final View tile = getLayoutInflater().inflate(R.layout.v2_more_tile, grid, false);
+        ((android.widget.ImageView) tile.findViewById(R.id.tile_icon)).setImageResource(icon);
+        ((android.widget.TextView) tile.findViewById(R.id.tile_label)).setText(label);
+        tile.setOnClickListener(v -> {
+            dlg.dismiss();
+            try {
+                action.run();
+            } catch (final Exception e) {
+                ErrorUtil.showUiErrorSnackbar(this, "Selecting more sheet item", e);
+            }
+        });
+        grid.addView(tile);
+    }
+
+    private String findLiveKioskId() {
+        try {
+            for (final String ks : ServiceHelper.getSelectedService(this).getKioskList()
+                    .getAvailableKiosks()) {
+                if (ks.toLowerCase(java.util.Locale.ROOT).contains("live")) {
+                    return ks;
+                }
+            }
+        } catch (final Exception ignored) {
+            // no kiosks available
+        }
+        return null;
+    }
+
+    private void showSourcePicker() {
+        final java.util.List<StreamingService> services = new java.util.ArrayList<>();
+        final java.util.List<String> names = new java.util.ArrayList<>();
+        for (final StreamingService s : NewPipe.getServices()) {
+            services.add(s);
+            names.add(s.getServiceInfo().getName());
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Source")
+                .setItems(names.toArray(new String[0]), (d, which) -> {
+                    final int id = services.get(which).getServiceId();
+                    if (id != ServiceHelper.getSelectedServiceId(this)) {
+                        ServiceHelper.setSelectedServiceId(this, id);
+                        ActivityCompat.recreate(this);
+                    }
+                })
+                .show();
+    }
+
     private void changeService(final MenuItem item) {
         drawerLayoutBinding.navigation.getMenu()
                 .getItem(ServiceHelper.getSelectedServiceId(this))
@@ -949,16 +1058,13 @@ public class MainActivity extends AppCompatActivity {
 
         final Fragment fragment = getSupportFragmentManager()
                 .findFragmentById(R.id.fragment_holder);
+        // The side drawer is replaced by the "more" bottom sheet: keep it locked closed.
+        mainBinding.getRoot().setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
         if (fragment instanceof MainFragment) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(false);
-            if (toggle != null) {
-                toggle.syncState();
-                toolbarLayoutBinding.toolbar.setNavigationOnClickListener(v -> mainBinding.getRoot()
-                        .open());
-                mainBinding.getRoot().setDrawerLockMode(DrawerLayout.LOCK_MODE_UNDEFINED);
-            }
+            toolbarLayoutBinding.toolbar.setNavigationIcon(null);
+            toolbarLayoutBinding.toolbar.setNavigationOnClickListener(null);
         } else {
-            mainBinding.getRoot().setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
             toolbarLayoutBinding.toolbar.setNavigationOnClickListener(v -> onHomeButtonPressed());
         }

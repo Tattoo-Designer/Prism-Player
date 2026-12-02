@@ -8,4 +8,11 @@
         android:orderInCategory="1"
         android:title="@string/search"
         app:showAsAction="always" />
+
+    <item
+        android:id="@+id/action_more"
+        android:icon="@drawable/v2_ic_more_sheet"
+        android:orderInCategory="2"
+        android:title="More options"
+        app:showAsAction="always" />
 </menu>
