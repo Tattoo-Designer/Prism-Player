@@ -172,4 +172,31 @@ public final class V2Ui {
         });
         view.setClipToOutline(true);
     }
+
+    /** A live stream: live type, or an item with no duration and no date at all. */
+    public static boolean isLive(@NonNull final org.schabi.newpipe.extractor.stream.StreamInfoItem item) {
+        if (StreamTypeUtil.isLiveStream(item.getStreamType())) {
+            return true;
+        }
+        return item.getDuration() <= 0 && item.getUploadDate() == null
+                && (item.getTextualUploadDate() == null || item.getTextualUploadDate().isEmpty())
+                && item.getStreamType() != org.schabi.newpipe.extractor.stream.StreamType.NONE;
+    }
+
+    /** Red "LIVE" pill for the bottom-left corner of a thumbnail frame. */
+    public static TextView liveBadge(@NonNull final Context context) {
+        final TextView badge = new TextView(context);
+        badge.setText("LIVE");
+        badge.setTextColor(0xFFFFFFFF);
+        badge.setTextSize(11);
+        badge.setTypeface(Typeface.DEFAULT_BOLD);
+        badge.setLetterSpacing(0.08f);
+        badge.setPadding(dp(context, 8), dp(context, 3), dp(context, 8), dp(context, 3));
+        final android.graphics.drawable.GradientDrawable bg =
+                new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xFFE5202B);
+        bg.setCornerRadius(dp(context, 6));
+        badge.setBackground(bg);
+        return badge;
+    }
 }

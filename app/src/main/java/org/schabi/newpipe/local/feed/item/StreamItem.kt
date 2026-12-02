@@ -85,7 +85,7 @@ data class StreamItem(
         viewBinding.itemVideoTitleView.text = stream.title
         viewBinding.itemUploaderView.text = stream.uploader
 
-        if (stream.duration > 0) {
+        if (stream.duration > 0 && !StreamTypeUtil.isLiveStream(stream.streamType)) {
             viewBinding.itemDurationView.text = Localization.getDurationString(stream.duration)
             viewBinding.itemDurationView.setBackgroundColor(
                 ContextCompat.getColor(

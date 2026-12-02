@@ -39,6 +39,20 @@ abstract class FeedDAO {
     )
     abstract fun getUploadersWithUnwatched(since: OffsetDateTime): List<String>
 
+    /** Shorts in the subscription feed, newest first (RSS links Shorts as /shorts/ urls). */
+    @Query(
+        """
+        SELECT s.* FROM streams s
+        INNER JOIN feed f ON f.stream_id = s.uid
+        WHERE s.url LIKE '%/shorts/%'
+        OR (s.service_id = 0 AND s.duration > 0 AND s.duration <= 60)
+        GROUP BY s.uid
+        ORDER BY s.upload_date DESC
+        LIMIT 200
+        """
+    )
+    abstract fun getShortCandidates(): List<org.schabi.newpipe.database.stream.model.StreamEntity>
+
     /** Streams currently flagged live that are linked to a subscription feed. */
     @Query(
         """

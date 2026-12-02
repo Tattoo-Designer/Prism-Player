@@ -483,6 +483,25 @@ class FeedFragment : BaseStateFragment<FeedState>() {
         }
     }
 
+    private var shelfShorts: List<org.schabi.newpipe.database.stream.model.StreamEntity> = emptyList()
+
+    /** Loads the Shorts for the Feed shelf; re-renders once when they differ from the shown ones. */
+    private fun refreshShelf(state: FeedState.LoadedState) {
+        if (!org.schabi.newpipe.util.ShortsFilter.isHidden(requireContext())) return
+        val app = requireContext().applicationContext
+        Thread {
+            val found = runCatching {
+                org.schabi.newpipe.NewPipeDatabase.getInstance(app).feedDAO().getShortCandidates().take(4)
+            }.getOrDefault(emptyList())
+            activity?.runOnUiThread {
+                if (view != null && found.map { it.url } != shelfShorts.map { it.url }) {
+                    shelfShorts = found
+                    handleLoadedState(state)
+                }
+            }
+        }.start()
+    }
+
     @SuppressLint("StringFormatMatches")
     private fun handleLoadedState(loadedState: FeedState.LoadedState) {
         val itemVersion = when (getItemViewMode(requireContext())) {
@@ -495,7 +514,26 @@ class FeedFragment : BaseStateFragment<FeedState>() {
         // This need to be saved in a variable as the update occurs async
         val oldOldestSubscriptionUpdate = oldestSubscriptionUpdate
 
-        groupAdapter.updateAsync(loadedState.items, false) {
+        val groups = ArrayList<com.xwray.groupie.Group>(loadedState.items)
+        if (shelfShorts.isNotEmpty() && org.schabi.newpipe.util.ShortsFilter.isHidden(requireContext())) {
+            var leadingLive = 0
+            while (leadingLive < loadedState.items.size &&
+                org.schabi.newpipe.util.StreamTypeUtil.isLiveStream(
+                    loadedState.items[leadingLive].streamWithState.stream.streamType
+                )
+            ) {
+                leadingLive++
+            }
+            groups.add(
+                minOf(groups.size, leadingLive + 3),
+                org.schabi.newpipe.local.feed.item.ShortsShelfItem(shelfShorts) { url ->
+                    NavigationHelper.openShorts(fm, url)
+                }
+            )
+        }
+        refreshShelf(loadedState)
+
+        groupAdapter.updateAsync(groups, false) {
             oldOldestSubscriptionUpdate?.run {
                 highlightNewItemsAfter(oldOldestSubscriptionUpdate)
             }
@@ -642,7 +680,7 @@ class FeedFragment : BaseStateFragment<FeedState>() {
         var doCheck = true
 
         for (i in 0 until groupAdapter.itemCount) {
-            val item = groupAdapter.getItem(i) as StreamItem
+            val item = groupAdapter.getItem(i) as? StreamItem ?: continue
 
             var typeface = Typeface.DEFAULT
             var backgroundSupplier = { ctx: Context ->

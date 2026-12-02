@@ -94,7 +94,7 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
         itemVideoTitleView.setText(item.getName());
         itemUploaderView.setText(item.getUploaderName());
 
-        if (item.getDuration() > 0) {
+        if (item.getDuration() > 0 && !org.schabi.newpipe.util.V2Ui.isLive(item)) {
             itemDurationView.setText(Localization.getDurationString(item.getDuration()));
             itemDurationView.setBackgroundColor(ContextCompat.getColor(itemBuilder.getContext(),
                     R.color.duration_background_color));
@@ -114,7 +114,7 @@ public class StreamMiniInfoItemHolder extends InfoItemHolder {
             } else {
                 itemProgressView.setVisibility(View.GONE);
             }
-        } else if (StreamTypeUtil.isLiveStream(item.getStreamType())) {
+        } else if (org.schabi.newpipe.util.V2Ui.isLive(item)) {
             itemDurationView.setText(R.string.duration_live);
             itemDurationView.setBackgroundColor(ContextCompat.getColor(itemBuilder.getContext(),
                     R.color.live_duration_background_color));

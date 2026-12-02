@@ -70,6 +70,8 @@ public class LibraryFragment extends Fragment {
                 "Channels you follow",
                 () -> NavigationHelper.openSubscriptionFragment(fm()));
         addCard(grid, R.drawable.ic_whatshot, "Live", "Streams happening now", this::openLive);
+        addCard(grid, R.drawable.ic_play_arrow, "Shorts", "Quick vertical videos",
+                () -> NavigationHelper.openShorts(fm(), null));
         playlistsHint = addCard(grid, R.drawable.ic_bookmark, "Playlists", "Your saved lists",
                 () -> NavigationHelper.openBookmarksFragment(fm()));
         downloadsHint = addCard(grid, R.drawable.ic_file_download, "Downloads",

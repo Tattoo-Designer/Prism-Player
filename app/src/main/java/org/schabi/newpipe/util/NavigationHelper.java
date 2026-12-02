@@ -592,6 +592,15 @@ public final class NavigationHelper {
                 .commit();
     }
 
+    public static void openShorts(final FragmentManager fragmentManager,
+                                  @Nullable final String startUrl) {
+        defaultTransaction(fragmentManager)
+                .replace(R.id.fragment_holder,
+                        org.schabi.newpipe.fragments.ShortsFragment.newInstance(startUrl))
+                .addToBackStack(null)
+                .commit();
+    }
+
     public static void openBookmarksFragment(final FragmentManager fragmentManager) {
         defaultTransaction(fragmentManager)
                 .replace(R.id.fragment_holder, new BookmarkFragment())

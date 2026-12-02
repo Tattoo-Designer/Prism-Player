@@ -211,7 +211,13 @@ final class HomeHeader {
         CoilHelper.INSTANCE.loadThumbnail(image, item.getThumbnails());
         frame.addView(image, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        if (item.getDuration() > 0) {
+        if (V2Ui.isLive(item)) {
+            final FrameLayout.LayoutParams liveParams = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.START | Gravity.BOTTOM);
+            liveParams.setMargins(V2Ui.dp(context, 12), 0, 0, V2Ui.dp(context, 12));
+            frame.addView(V2Ui.liveBadge(context), liveParams);
+        } else if (item.getDuration() > 0) {
             final TextView badge = V2Ui.body(context,
                     Localization.getDurationString(item.getDuration()), 12, R.color.v2_text);
             badge.setBackgroundColor(0xCC0B0B10);
