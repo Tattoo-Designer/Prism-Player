@@ -856,6 +856,13 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
 
     @Override
     protected void onPlaybackSpeedClicked() {
+        // Presets first (1.25x, 1.5x, 2x ...); the slider dialog is behind "Custom...".
+        playbackSpeedPopupMenu.show();
+        isSomePopupMenuVisible = true;
+    }
+
+    @Override
+    protected void onCustomPlaybackSpeedClicked() {
         getParentActivity().ifPresent(activity ->
                 PlaybackParameterDialog.newInstance(player.getPlaybackSpeed(),
                                 player.getPlaybackPitch(), player.getPlaybackSkipSilence(),

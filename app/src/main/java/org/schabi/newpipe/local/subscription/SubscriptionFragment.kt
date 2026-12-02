@@ -67,6 +67,7 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
     private lateinit var feedGroupsCarousel: FeedGroupCarouselItem
     private lateinit var feedGroupsSortMenuItem: GroupsHeader
     private val subscriptionsSection = Section()
+    private val liveSection = Section()
 
     @State
     @JvmField
@@ -104,6 +105,19 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
                     .getUploadersWithUnwatched(java.time.OffsetDateTime.now().minusDays(7))
                     .toSet()
             }.getOrDefault(emptySet())
+            val live = runCatching {
+                NewPipeDatabase.getInstance(appContext).feedDAO().getLiveStreams()
+            }.getOrDefault(emptyList())
+            activity?.runOnUiThread {
+                if (_binding == null) return@runOnUiThread
+                liveSection.update(
+                    live.map {
+                        org.schabi.newpipe.local.feed.item.StreamItem(
+                            org.schabi.newpipe.database.stream.StreamWithState(it, null)
+                        )
+                    }
+                )
+            }
             if (urls != ChannelItem.newUploaderUrls) {
                 ChannelItem.newUploaderUrls = urls
                 activity?.runOnUiThread { groupAdapter.notifyDataSetChanged() }
@@ -210,7 +224,15 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
         super.initViews(rootView, savedInstanceState)
         _binding = FragmentSubscriptionBinding.bind(rootView)
 
-        groupAdapter.spanCount = if (SubscriptionViewModel.shouldUseGridForSubscription(requireContext())) getGridSpanCountChannels(context) else 1
+        groupAdapter.setOnItemClickListener { item, _ ->
+            if (item is org.schabi.newpipe.local.feed.item.StreamItem) {
+                val stream = item.streamWithState.stream
+                NavigationHelper.openVideoDetailFragment(
+                    requireContext(), fm, stream.serviceId, stream.url, stream.title, null, false
+                )
+            }
+        }
+        groupAdapter.spanCount =if (SubscriptionViewModel.shouldUseGridForSubscription(requireContext())) getGridSpanCountChannels(context) else 1
         binding.itemsList.layoutManager = GridLayoutManager(requireContext(), groupAdapter.spanCount).apply {
             spanSizeLookup = groupAdapter.spanSizeLookup
         }
@@ -289,6 +311,11 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
             groupAdapter.clear()
             groupAdapter.add(this)
         }
+
+        // Live now: streams from subscribed channels that are live right now.
+        liveSection.setHideWhenEmpty(true)
+        groupAdapter.add(Section(Header(getString(R.string.duration_live)), listOf(liveSection)))
+        liveSection.setHideWhenEmpty(true)
 
         subscriptionsSection.setPlaceholder(ImportSubscriptionsHintPlaceholderItem())
         subscriptionsSection.setHideWhenEmpty(true)

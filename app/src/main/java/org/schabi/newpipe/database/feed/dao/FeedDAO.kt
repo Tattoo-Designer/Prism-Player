@@ -39,6 +39,18 @@ abstract class FeedDAO {
     )
     abstract fun getUploadersWithUnwatched(since: OffsetDateTime): List<String>
 
+    /** Streams currently flagged live that are linked to a subscription feed. */
+    @Query(
+        """
+        SELECT s.* FROM streams s
+        INNER JOIN feed f ON f.stream_id = s.uid
+        WHERE s.stream_type = 'LIVE_STREAM' OR s.stream_type = 'AUDIO_LIVE_STREAM'
+        GROUP BY s.uid
+        ORDER BY s.uploader ASC
+        """
+    )
+    abstract fun getLiveStreams(): List<org.schabi.newpipe.database.stream.model.StreamEntity>
+
     /**
      * @param groupId          the group id to get feed streams of; use
      *                         [FeedGroupEntity.GROUP_ALL_ID] to not filter by group

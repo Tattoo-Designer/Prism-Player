@@ -105,7 +105,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
     public static final int SEEK_OVERLAY_DURATION = 450; // 450 millis
 
     // other constants (TODO remove playback speeds and use normal menu for popup, too)
-    private static final float[] PLAYBACK_SPEEDS = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f};
+    private static final float[] PLAYBACK_SPEEDS = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f};
 
     private enum PlayButtonAction {
         PLAY, PAUSE, REPLAY
@@ -1291,6 +1291,8 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
             playbackSpeedPopupMenu.getMenu().add(POPUP_MENU_ID_PLAYBACK_SPEED, i, Menu.NONE,
                     formatSpeed(PLAYBACK_SPEEDS[i]));
         }
+        playbackSpeedPopupMenu.getMenu().add(POPUP_MENU_ID_PLAYBACK_SPEED,
+                PLAYBACK_SPEEDS.length, Menu.NONE, "Custom...");
         binding.playbackSpeed.setText(formatSpeed(player.getPlaybackSpeed()));
         playbackSpeedPopupMenu.setOnMenuItemClickListener(this);
         playbackSpeedPopupMenu.setOnDismissListener(this);
@@ -1380,6 +1382,9 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
     protected abstract void onPlaybackSpeedClicked();
 
+    /** The "Custom..." entry of the speed menu: a finer control than the presets. */
+    protected void onCustomPlaybackSpeedClicked() { }
+
     private void onQualityClicked() {
         qualityPopupMenu.show();
         isSomePopupMenuVisible = true;
@@ -1413,6 +1418,10 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
             return true;
         } else if (menuItem.getGroupId() == POPUP_MENU_ID_PLAYBACK_SPEED) {
             final int speedIndex = menuItem.getItemId();
+            if (speedIndex >= PLAYBACK_SPEEDS.length) {
+                onCustomPlaybackSpeedClicked();
+                return true;
+            }
             final float speed = PLAYBACK_SPEEDS[speedIndex];
 
             player.setPlaybackSpeed(speed);
