@@ -22,7 +22,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
 import org.schabi.newpipe.local.subscription.FeedGroupIcon
 
-class FeedDatabaseManager(context: Context) {
+class FeedDatabaseManager(private val context: Context) {
     private val database = NewPipeDatabase.getInstance(context)
     private val feedTable = database.feedDAO()
     private val feedGroupTable = database.feedGroupDAO()
@@ -46,12 +46,25 @@ class FeedDatabaseManager(context: Context) {
         includePartiallyPlayedStreams: Boolean,
         includeFutureStreams: Boolean
     ): Maybe<List<StreamWithState>> {
+        val hideShorts = org.schabi.newpipe.util.ShortsFilter.isHidden(context)
         return feedTable.getStreams(
             groupId,
             includePlayedStreams,
             includePartiallyPlayedStreams,
             if (includeFutureStreams) null else OffsetDateTime.now()
-        )
+        ).map { list ->
+            if (!hideShorts) {
+                list
+            } else {
+                list.filter {
+                    !org.schabi.newpipe.util.ShortsFilter.isShort(
+                        it.stream.serviceId,
+                        it.stream.url,
+                        it.stream.duration
+                    )
+                }
+            }
+        }
     }
 
     fun outdatedSubscriptions(outdatedThreshold: OffsetDateTime) = feedTable.getAllOutdated(outdatedThreshold)
@@ -75,6 +88,9 @@ class FeedDatabaseManager(context: Context) {
 
     fun markAsOutdated(subscriptionId: Long) = feedTable
         .setLastUpdatedForSubscription(FeedLastUpdatedEntity(subscriptionId, null))
+
+    /** The stream type stored for this stream, or null when it is not in the database yet. */
+    fun knownStreamType(stream: StreamInfoItem) = streamTable.getStreamType(stream.serviceId, stream.url)
 
     fun doesStreamExist(stream: StreamInfoItem): Boolean {
         return streamTable.exists(stream.serviceId, stream.url)

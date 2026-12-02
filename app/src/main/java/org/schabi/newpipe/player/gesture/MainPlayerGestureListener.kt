@@ -33,7 +33,20 @@ class MainPlayerGestureListener(
     private var isMoving = false
 
     // Speed to go back to when the finger lifts after a hold for 2x.
-    private var speedBeforeHold: PlaybackParameters? = null
+    private var speedBeforeHold: PlaybackParameters?
+        get() = player.speedBeforeHold
+        set(value) {
+            player.speedBeforeHold = value
+        }
+
+    init {
+        // The UI was rebuilt (rotation, fullscreen) while a hold was active: the lifting finger
+        // would never be seen by this new listener, so go back to the normal speed now.
+        player.speedBeforeHold?.let {
+            player.exoPlayer?.playbackParameters = it
+            player.speedBeforeHold = null
+        }
+    }
     private var holdStartPosition = 0L
     private var holdStartClock = 0L
 

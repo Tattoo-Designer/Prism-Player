@@ -25,7 +25,9 @@ import org.schabi.newpipe.extractor.Info
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.feed.FeedInfo
+import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.StreamType
 import org.schabi.newpipe.ktx.getStringSafe
 import org.schabi.newpipe.local.feed.FeedDatabaseManager
 import org.schabi.newpipe.local.subscription.SubscriptionManager
@@ -33,6 +35,7 @@ import org.schabi.newpipe.util.ChannelTabHelper
 import org.schabi.newpipe.util.ExtractorHelper.getChannelInfo
 import org.schabi.newpipe.util.ExtractorHelper.getChannelTab
 import org.schabi.newpipe.util.ExtractorHelper.getMoreChannelTabItems
+import org.schabi.newpipe.util.StreamTypeUtil
 
 class FeedLoadManager(private val context: Context) {
 
@@ -156,6 +159,46 @@ class FeedLoadManager(private val context: Context) {
         )
     }
 
+    /**
+     * The dedicated (RSS) feed has no live flag, and its published date for a live stream is when
+     * the stream was created, not when it went live. So recent entries that are new, or that were
+     * live last time, get a quick stream lookup: live ones are stored as live streams without an
+     * upload date, which the feed shows with the LIVE badge and pinned at the top.
+     */
+    private fun markLiveStreams(items: List<StreamInfoItem>): List<StreamInfoItem> {
+        val cutoff = OffsetDateTime.now(ZoneOffset.UTC).minusHours(LIVE_CHECK_WINDOW_HOURS)
+        var checks = 0
+        return items.map { item ->
+            val date = item.uploadDate?.offsetDateTime()
+            if (date == null || date.isBefore(cutoff) || checks >= LIVE_CHECKS_PER_CHANNEL ||
+                item.streamType != StreamType.VIDEO_STREAM
+            ) {
+                return@map item
+            }
+            val known = feedDatabaseManager.knownStreamType(item)
+            if (known != null && !StreamTypeUtil.isLiveStream(known)) {
+                return@map item
+            }
+            checks++
+            try {
+                val info = StreamInfo.getInfo(NewPipe.getService(item.serviceId), item.url)
+                if (!StreamTypeUtil.isLiveStream(info.streamType)) {
+                    return@map item
+                }
+                StreamInfoItem(item.serviceId, item.url, item.name, info.streamType).also {
+                    it.thumbnails = item.thumbnails
+                    it.uploaderName = item.uploaderName
+                    it.uploaderUrl = item.uploaderUrl
+                    it.uploaderAvatars = item.uploaderAvatars
+                    it.isUploaderVerified = item.isUploaderVerified
+                    it.viewCount = info.viewCount
+                }
+            } catch (e: Exception) {
+                item
+            }
+        }
+    }
+
     private fun loadStreams(
         subscriptionEntity: SubscriptionEntity,
         useFeedExtractor: Boolean,
@@ -183,7 +226,7 @@ class FeedLoadManager(private val context: Context) {
                         val feedInfo = FeedInfo.getInfo(feedExtractor)
                         errors.addAll(feedInfo.errors)
                         originalInfo = feedInfo
-                        streams = feedInfo.relatedItems
+                        streams = markLiveStreams(feedInfo.relatedItems)
                     }
             }
 
@@ -362,6 +405,8 @@ class FeedLoadManager(private val context: Context) {
          * to avoid being rate limited
          */
         private const val BATCH_SIZE = 50
+        private const val LIVE_CHECK_WINDOW_HOURS = 36L
+        private const val LIVE_CHECKS_PER_CHANNEL = 3
 
         /**
          * Wait a random delay in this range once every [BATCH_SIZE] YouTube extractions to avoid

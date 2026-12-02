@@ -670,7 +670,12 @@ public final class Player implements PlaybackListener, Listener {
     //////////////////////////////////////////////////////////////////////////*/
     //region Destroy and recovery
 
+    /** Speed to return to when a "hold for 2x" ends; null when no hold is active. */
+    @Nullable
+    public PlaybackParameters speedBeforeHold;
+
     private void destroyPlayer() {
+        speedBeforeHold = null;
         if (DEBUG) {
             Log.d(TAG, "destroyPlayer() called");
         }

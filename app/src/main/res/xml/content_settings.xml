@@ -157,6 +157,14 @@
             app:singleLineTitle="false"
             app:iconSpaceReserved="false" />
 
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="@string/hide_shorts_key"
+            android:summary="Leave YouTube Shorts out of the feed and Home suggestions"
+            android:title="Hide Shorts"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
         <MultiSelectListPreference
             android:key="@string/feed_fetch_channel_tabs_key"
             android:summary="@string/feed_fetch_channel_tabs_summary"

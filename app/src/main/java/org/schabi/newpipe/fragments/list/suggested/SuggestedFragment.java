@@ -71,6 +71,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     private static final int TYPE_MUSIC = 2;
     private static final int TYPE_PODCAST = 3;
     private static final Set<String> PODCAST_URLS = Collections.synchronizedSet(new HashSet<>());
+    // Live streams of subscribed channels: pinned to the top of Home.
+    private static final Set<String> PINNED_LIVE = Collections.synchronizedSet(new HashSet<>());
     private static int sourceFilter = -1;
     private static int typeFilter = TYPE_ALL;
 
@@ -421,6 +423,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                                           final int startServiceId, final boolean allowNetwork) {
         final Set<String> watched = plan.watched;
         final Set<String> hiddenChannels = plan.hiddenChannels;
+        final boolean hideShorts = org.schabi.newpipe.util.ShortsFilter.isHidden(context);
         final List<org.schabi.newpipe.database.stream.StreamWithState> feed = plan.feed;
         int serviceId = startServiceId;
 
@@ -440,6 +443,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                 any = true;
                 final InfoItem item = source.get(round);
                 if (!(item instanceof StreamInfoItem) || watched.contains(item.getUrl())
+                        || (hideShorts && org.schabi.newpipe.util.ShortsFilter
+                        .isShort((StreamInfoItem) item))
                         || hiddenChannels.contains(((StreamInfoItem) item).getUploaderUrl())
                         || !seen.add(item.getUrl())
                         || org.schabi.newpipe.util.InterestProfile
@@ -551,6 +556,18 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                 }
             }
         }
+        PINNED_LIVE.clear();
+        final List<InfoItem> liveFeed = new ArrayList<>();
+        for (final org.schabi.newpipe.database.stream.StreamWithState entry : feed) {
+            if (org.schabi.newpipe.util.StreamTypeUtil.isLiveStream(entry.getStream().getStreamType())
+                    && !hiddenChannels.contains(entry.getStream().getUploaderUrl())) {
+                final InfoItem liveItem = entry.getStream().toStreamInfoItem();
+                merged.removeIf(m -> m.getUrl().equals(liveItem.getUrl()));
+                liveFeed.add(liveItem);
+                PINNED_LIVE.add(liveItem.getUrl());
+            }
+        }
+        merged.addAll(0, liveFeed);
         return mixExtras(new SuggestedInfo(serviceId, merged), Collections.emptyList());
     }
 
@@ -625,13 +642,18 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         final List<InfoItem> merged = base.getRelatedItems();
         final int serviceId = base.getServiceId();
         final List<InfoItem> extras = new ArrayList<>(extrasIn);
+        if (org.schabi.newpipe.util.ShortsFilter.isHidden(org.schabi.newpipe.App.getInstance())) {
+            extras.removeIf(e -> e instanceof StreamInfoItem
+                    && org.schabi.newpipe.util.ShortsFilter.isShort((StreamInfoItem) e));
+        }
+        final List<InfoItem> pinned = new ArrayList<>();
         // Livestreams go to the back; the order within each group is kept.
         final List<InfoItem> ordered = new ArrayList<>();
         final List<InfoItem> live = new ArrayList<>();
         for (final InfoItem item : merged) {
             final boolean isLive = item instanceof StreamInfoItem
                     && ((StreamInfoItem) item).getStreamType().name().contains("LIVE");
-            (isLive ? live : ordered).add(item);
+            (isLive ? (PINNED_LIVE.contains(item.getUrl()) ? pinned : live) : ordered).add(item);
         }
         // A light sprinkle of the other services: one after every twelve YouTube items. The rest
         // follow at the end, so the Music and Podcasts filters still have their full lists.
@@ -648,6 +670,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             mixed.add(extras.get(extraIndex++));
         }
         mixed.addAll(live);
+        mixed.addAll(0, pinned);
         return new SuggestedInfo(serviceId, mixed);
     }
 

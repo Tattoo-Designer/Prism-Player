@@ -299,8 +299,19 @@ public class LibraryFragment extends Fragment {
     private void openLive() {
         try {
             final int serviceId = ServiceHelper.getSelectedServiceId(requireContext());
-            final String kioskId = NewPipe.getService(serviceId).getKioskList()
-                    .getDefaultKioskId();
+            final org.schabi.newpipe.extractor.kiosk.KioskList kiosks =
+                    NewPipe.getService(serviceId).getKioskList();
+            // The "Live" kiosk, not the default one (which is Trending on YouTube).
+            String kioskId = null;
+            for (final String id : kiosks.getAvailableKiosks()) {
+                if (id.toLowerCase(java.util.Locale.ROOT).contains("live")) {
+                    kioskId = id;
+                    break;
+                }
+            }
+            if (kioskId == null) {
+                kioskId = kiosks.getDefaultKioskId();
+            }
             NavigationHelper.openKioskFragment(fm(), serviceId, kioskId);
         } catch (final Exception ignored) {
             // No live page for this service; the card simply does nothing.

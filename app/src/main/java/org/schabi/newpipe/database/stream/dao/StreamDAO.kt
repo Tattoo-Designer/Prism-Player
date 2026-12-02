@@ -44,6 +44,9 @@ abstract class StreamDAO : BasicDAO<StreamEntity> {
     @Query("SELECT COUNT(*) != 0 FROM streams WHERE url = :url AND service_id = :serviceId")
     internal abstract fun exists(serviceId: Int, url: String): Boolean
 
+    @Query("SELECT stream_type FROM streams WHERE url = :url AND service_id = :serviceId LIMIT 1")
+    internal abstract fun getStreamType(serviceId: Int, url: String): org.schabi.newpipe.extractor.stream.StreamType?
+
     @Query(
         """
         SELECT uid, stream_type, textual_upload_date, upload_date, is_upload_date_approximation, duration 
