@@ -204,7 +204,11 @@ public abstract class BaseListInfoFragment<I extends InfoItem, L extends ListInf
         super.handleNextItems(result);
 
         currentNextPage = result.getNextPage();
-        infoListAdapter.addInfoItemList(result.getItems());
+        final List<I> nextItems = filterItems(result.getItems());
+        infoListAdapter.addInfoItemList(nextItems);
+        if (nextItems.isEmpty() && !result.getItems().isEmpty() && hasMoreItems()) {
+            loadMoreItems();
+        }
 
         showListFooter(hasMoreItems());
 
@@ -212,6 +216,11 @@ public abstract class BaseListInfoFragment<I extends InfoItem, L extends ListInf
             dynamicallyShowErrorPanelOrSnackbar(new ErrorInfo(result.getErrors(), errorUserAction,
                     "Get next items of: " + url, serviceId, url));
         }
+    }
+
+    /** Lets a subclass drop items before they are shown. */
+    protected List<I> filterItems(final List<I> items) {
+        return items;
     }
 
     @Override
@@ -231,8 +240,9 @@ public abstract class BaseListInfoFragment<I extends InfoItem, L extends ListInf
         setTitle(name);
 
         if (infoListAdapter.getItemsList().isEmpty()) {
-            if (!result.getRelatedItems().isEmpty()) {
-                infoListAdapter.addInfoItemList(result.getRelatedItems());
+            final List<I> shown = filterItems(result.getRelatedItems());
+            if (!shown.isEmpty()) {
+                infoListAdapter.addInfoItemList(shown);
                 showListFooter(hasMoreItems());
             } else if (hasMoreItems()) {
                 loadMoreItems();

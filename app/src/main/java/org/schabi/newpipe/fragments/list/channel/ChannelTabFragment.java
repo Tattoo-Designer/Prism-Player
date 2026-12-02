@@ -86,6 +86,20 @@ public class ChannelTabFragment extends BaseListInfoFragment<InfoItem, ChannelTa
     }
 
     @Override
+    protected List<InfoItem> filterItems(final List<InfoItem> items) {
+        // Shorts live in the Feed shelf and Library > Shorts; the Videos tab leaves them out.
+        if (tabHandler.getContentFilters().isEmpty()
+                || !org.schabi.newpipe.extractor.channel.tabs.ChannelTabs.VIDEOS
+                        .equals(tabHandler.getContentFilters().get(0))
+                || !org.schabi.newpipe.util.ShortsFilter.isHidden(requireContext())) {
+            return items;
+        }
+        return items.stream().filter(item -> !(item instanceof StreamInfoItem)
+                        || !org.schabi.newpipe.util.ShortsFilter.isShort((StreamInfoItem) item))
+                .collect(Collectors.toList());
+    }
+
+    @Override
     protected Supplier<View> getListHeaderSupplier() {
         if (ChannelTabHelper.isStreamsTab(tabHandler)) {
             playlistControlBinding = PlaylistControlBinding

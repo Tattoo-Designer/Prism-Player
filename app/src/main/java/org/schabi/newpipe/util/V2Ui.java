@@ -173,14 +173,9 @@ public final class V2Ui {
         view.setClipToOutline(true);
     }
 
-    /** A live stream: live type, or an item with no duration and no date at all. */
+    /** A live stream, judged by the stream type the extractor reports. */
     public static boolean isLive(@NonNull final org.schabi.newpipe.extractor.stream.StreamInfoItem item) {
-        if (StreamTypeUtil.isLiveStream(item.getStreamType())) {
-            return true;
-        }
-        return item.getDuration() <= 0 && item.getUploadDate() == null
-                && (item.getTextualUploadDate() == null || item.getTextualUploadDate().isEmpty())
-                && item.getStreamType() != org.schabi.newpipe.extractor.stream.StreamType.NONE;
+        return StreamTypeUtil.isLiveStream(item.getStreamType());
     }
 
     /** Red "LIVE" pill for the bottom-left corner of a thumbnail frame. */
