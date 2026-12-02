@@ -175,10 +175,6 @@ class FeedLoadManager(private val context: Context) {
             ) {
                 return@map item
             }
-            val known = feedDatabaseManager.knownStreamType(item)
-            if (known != null && !StreamTypeUtil.isLiveStream(known)) {
-                return@map item
-            }
             checks++
             try {
                 val info = StreamInfo.getInfo(NewPipe.getService(item.serviceId), item.url)
