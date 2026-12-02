@@ -13,6 +13,7 @@
         android:background="?attr/colorPrimary"
         android:gravity="center_vertical"
         android:minHeight="?attr/actionBarSize"
+        app:titleTextAppearance="@style/V2ToolbarTitle"
         android:theme="@style/ToolbarTheme">
 
         <include

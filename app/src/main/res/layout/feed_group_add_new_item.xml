@@ -9,15 +9,18 @@
     android:clickable="true"
     android:focusable="true"
     android:foreground="?attr/selectableItemBackground"
-    app:cardBackgroundColor="?attr/card_item_background_color">
+    app:cardBackgroundColor="@color/v2_surface"
+    app:cardCornerRadius="16dp"
+    app:cardElevation="0dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="?attr/dashed_border"
+        android:background="@drawable/v2_card"
         android:orientation="horizontal">
 
         <ImageView
+            app:tint="@color/v2_accent"
             android:id="@+id/icon"
             android:layout_width="48dp"
             android:layout_height="48dp"
@@ -37,7 +40,7 @@
             android:padding="10dp"
             android:text="@string/feed_create_new_group_button_title"
             android:textAllCaps="true"
-            android:textColor="?attr/colorAccent"
+            android:textColor="@color/v2_accent"
             android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
