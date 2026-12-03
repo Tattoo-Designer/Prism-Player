@@ -496,6 +496,7 @@ class FeedFragment : BaseStateFragment<FeedState>() {
             activity?.runOnUiThread {
                 if (view != null && found.map { it.url } != shelfShorts.map { it.url }) {
                     shelfShorts = found
+                    org.schabi.newpipe.fragments.ShortsFragment.warmUp(app)
                     handleLoadedState(state)
                 }
             }

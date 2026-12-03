@@ -4,6 +4,10 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -19,8 +23,10 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager2.widget.ViewPager2;
 
+import com.google.android.exoplayer2.DefaultLoadControl;
 import com.google.android.exoplayer2.ExoPlayer;
 import com.google.android.exoplayer2.MediaItem;
+import com.google.android.exoplayer2.PlaybackException;
 import com.google.android.exoplayer2.Player;
 import com.google.android.exoplayer2.source.MediaSource;
 import com.google.android.exoplayer2.source.MergingMediaSource;
@@ -28,12 +34,7 @@ import com.google.android.exoplayer2.ui.AspectRatioFrameLayout;
 import com.google.android.exoplayer2.ui.StyledPlayerView;
 import com.google.android.exoplayer2.upstream.DefaultBandwidthMeter;
 
-import org.schabi.newpipe.NewPipeDatabase;
-import org.schabi.newpipe.database.stream.model.StreamEntity;
-import org.schabi.newpipe.extractor.NewPipe;
-import org.schabi.newpipe.extractor.stream.AudioStream;
-import org.schabi.newpipe.extractor.stream.StreamInfo;
-import org.schabi.newpipe.extractor.stream.VideoStream;
+import org.schabi.newpipe.util.ShortsStore;
 import org.schabi.newpipe.player.helper.PlayerDataSource;
 import org.schabi.newpipe.util.V2Ui;
 import org.schabi.newpipe.util.image.CoilHelper;
@@ -42,6 +43,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
+import io.reactivex.rxjava3.core.Maybe;
 import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
 import io.reactivex.rxjava3.disposables.Disposable;
@@ -54,17 +56,129 @@ import io.reactivex.rxjava3.schedulers.Schedulers;
 public class ShortsFragment extends Fragment {
     private static final String ARG_START_URL = "start_url";
 
+    private static final int POOL_SIZE = 3;
+    private static final int PREFETCH_AHEAD = 3;
+
     private final CompositeDisposable disposables = new CompositeDisposable();
-    private final List<StreamEntity> shorts = new ArrayList<>();
+    private final List<ShortsStore.Item> shorts = new ArrayList<>();
+    private final List<Slot> pool = new ArrayList<>();
     private ViewPager2 pager;
-    private ExoPlayer player;
     private PlayerDataSource dataSource;
     private ShortsAdapter adapter;
     private TextView emptyView;
     private int currentPos = -1;
-    private Disposable loading;
-    private StyledPlayerView attachedView;
-    private View attachedThumb;
+    private long selectedAt;
+
+    /** One pooled player and the page it is preparing or playing. */
+    private final class Slot {
+        ExoPlayer player;
+        int position = -1;
+        boolean rendered;
+        Disposable loading;
+
+        Slot(final Context context) {
+            use(newPlayer(context));
+        }
+
+        /** Takes a player into this slot and listens to it. */
+        void use(final ExoPlayer newPlayer) {
+            player = newPlayer;
+            player.addListener(new Player.Listener() {
+                @Override
+                public void onRenderedFirstFrame() {
+                    onFirstFrame(Slot.this);
+                }
+
+                @Override
+                public void onPlayerError(@NonNull final PlaybackException error) {
+                    if (position >= 0 && position < shorts.size()) {
+                        ShortsStore.invalidate(shorts.get(position).url);
+                    }
+                }
+            });
+        }
+
+        void clear() {
+            if (loading != null) {
+                loading.dispose();
+                loading = null;
+            }
+            final ShortsAdapter.Holder holder = holderAt(position);
+            if (holder != null) {
+                holder.playerView.setPlayer(null);
+                holder.thumb.setVisibility(View.VISIBLE);
+            }
+            player.stop();
+            player.clearMediaItems();
+            position = -1;
+            rendered = false;
+        }
+    }
+
+    private static final long WARM_LIFETIME_MS = 120_000;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static ExoPlayer warmPlayer;
+    private static String warmUrl;
+    private static final Runnable RELEASE_WARM = () -> {
+        if (warmPlayer != null) {
+            warmPlayer.release();
+            warmPlayer = null;
+            warmUrl = null;
+        }
+    };
+
+    private static ExoPlayer newPlayer(final Context context) {
+        final ExoPlayer player = new ExoPlayer.Builder(context)
+                .setLoadControl(new DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(2_000, 15_000, 250, 500)
+                        .build())
+                .build();
+        player.setRepeatMode(Player.REPEAT_MODE_ONE);
+        return player;
+    }
+
+    private static MediaSource mediaSource(final PlayerDataSource dataSource,
+                                           final ShortsStore.Source source) {
+        final MediaSource video = dataSource.getYoutubeProgressiveMediaSourceFactory()
+                .createMediaSource(MediaItem.fromUri(source.videoUrl));
+        if (source.audioUrl == null) {
+            return video;
+        }
+        return new MergingMediaSource(video, dataSource.getYoutubeProgressiveMediaSourceFactory()
+                .createMediaSource(MediaItem.fromUri(source.audioUrl)));
+    }
+
+    /**
+     * Called when a Shorts entry point shows up: refreshes the list, resolves the first Shorts
+     * and starts buffering the first one in a spare player that the pager takes over.
+     */
+    public static void warmUp(@NonNull final Context context) {
+        final Context app = context.getApplicationContext();
+        ShortsStore.prewarm(app);
+        Schedulers.io().scheduleDirect(() -> {
+            final List<ShortsStore.Item> saved = ShortsStore.loadSaved(app);
+            if (saved.isEmpty()) {
+                return;
+            }
+            final ShortsStore.Item first = saved.get(0);
+            final ShortsStore.Source source = ShortsStore.resolve(first);
+            if (source == null) {
+                return;
+            }
+            MAIN.post(() -> {
+                MAIN.removeCallbacks(RELEASE_WARM);
+                if (!first.url.equals(warmUrl)) {
+                    RELEASE_WARM.run();
+                    warmPlayer = newPlayer(app);
+                    warmUrl = first.url;
+                    warmPlayer.setMediaSource(mediaSource(new PlayerDataSource(app,
+                            new DefaultBandwidthMeter.Builder(app).build()), source));
+                    warmPlayer.prepare();
+                }
+                MAIN.postDelayed(RELEASE_WARM, WARM_LIFETIME_MS);
+            });
+        });
+    }
 
     public static ShortsFragment newInstance(@Nullable final String startUrl) {
         final ShortsFragment fragment = new ShortsFragment();
@@ -80,11 +194,21 @@ public class ShortsFragment extends Fragment {
                              @Nullable final ViewGroup container,
                              @Nullable final Bundle savedInstanceState) {
         final Context context = requireContext();
+        selectedAt = SystemClock.elapsedRealtime();
+        currentPos = -1;
+        shorts.clear();
+        pool.clear();
+        dataSource = new PlayerDataSource(context,
+                new DefaultBandwidthMeter.Builder(context).build());
+        for (int i = 0; i < POOL_SIZE; i++) {
+            pool.add(new Slot(context));
+        }
+
         final FrameLayout root = new FrameLayout(context);
         root.setBackgroundColor(Color.BLACK);
-
         pager = new ViewPager2(context);
         pager.setOrientation(ViewPager2.ORIENTATION_VERTICAL);
+        pager.setOffscreenPageLimit(1);
         adapter = new ShortsAdapter();
         pager.setAdapter(adapter);
         pager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
@@ -101,159 +225,212 @@ public class ShortsFragment extends Fragment {
         emptyView.setVisibility(View.GONE);
         root.addView(emptyView, new FrameLayout.LayoutParams(-1, -1));
 
-        player = new ExoPlayer.Builder(context).build();
-        player.setRepeatMode(Player.REPEAT_MODE_ONE);
-        player.setPlayWhenReady(true);
-        player.addListener(new Player.Listener() {
-            @Override
-            public void onRenderedFirstFrame() {
-                if (attachedThumb != null) {
-                    attachedThumb.setVisibility(View.GONE);
-                }
-            }
-        });
-        dataSource = new PlayerDataSource(context,
-                new DefaultBandwidthMeter.Builder(context).build());
-
         final String startUrl = getArguments() == null ? null
                 : getArguments().getString(ARG_START_URL);
         final Context app = context.getApplicationContext();
-        disposables.add(Single.fromCallable(() ->
-                        NewPipeDatabase.getInstance(app).feedDAO().getShortCandidates())
+        // Show what was saved last time straight away, then refresh behind it.
+        show(ShortsStore.loadSaved(app), startUrl);
+        disposables.add(Single.fromCallable(() -> ShortsStore.refresh(app))
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(list -> {
-                    shorts.clear();
-                    shorts.addAll(list);
-                    adapter.notifyDataSetChanged();
+                .subscribe(fresh -> {
+                    if (shorts.isEmpty() || startUrl != null && indexOf(startUrl) < 0) {
+                        show(fresh, startUrl);
+                    } else {
+                        appendNew(fresh);
+                    }
                     emptyView.setVisibility(shorts.isEmpty() ? View.VISIBLE : View.GONE);
-                    int start = 0;
-                    for (int i = 0; i < shorts.size(); i++) {
-                        if (shorts.get(i).getUrl().equals(startUrl)) {
-                            start = i;
-                            break;
-                        }
-                    }
-                    if (!shorts.isEmpty()) {
-                        pager.setCurrentItem(start, false);
-                        select(start);
-                    }
-                }, e -> emptyView.setVisibility(View.VISIBLE)));
+                }, e -> emptyView.setVisibility(shorts.isEmpty() ? View.VISIBLE : View.GONE)));
         return root;
+    }
+
+    private int indexOf(final String url) {
+        for (int i = 0; i < shorts.size(); i++) {
+            if (shorts.get(i).url.equals(url)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void show(final List<ShortsStore.Item> list, @Nullable final String startUrl) {
+        if (list.isEmpty()) {
+            return;
+        }
+        for (final Slot slot : pool) {
+            slot.clear();
+        }
+        currentPos = -1;
+        shorts.clear();
+        shorts.addAll(list);
+        adapter.notifyDataSetChanged();
+        final int start = Math.max(0, startUrl == null ? 0 : indexOf(startUrl));
+        pager.setCurrentItem(start, false);
+        select(start);
+    }
+
+    /** Adds Shorts that arrived since the saved list, at the end so nothing on screen moves. */
+    private void appendNew(final List<ShortsStore.Item> fresh) {
+        final int before = shorts.size();
+        for (final ShortsStore.Item item : fresh) {
+            if (indexOf(item.url) < 0) {
+                shorts.add(item);
+            }
+        }
+        if (shorts.size() > before) {
+            adapter.notifyItemRangeInserted(before, shorts.size() - before);
+        }
     }
 
     @Override
     public void onPause() {
         super.onPause();
-        if (player != null) {
-            player.pause();
+        for (final Slot slot : pool) {
+            slot.player.setPlayWhenReady(false);
         }
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        if (player != null && currentPos >= 0) {
-            player.play();
+        final Slot slot = slotFor(currentPos);
+        if (slot != null) {
+            slot.player.setPlayWhenReady(true);
         }
     }
 
     @Override
     public void onDestroyView() {
         disposables.clear();
-        if (loading != null) {
-            loading.dispose();
+        for (final Slot slot : pool) {
+            slot.clear();
+            slot.player.release();
         }
-        if (attachedView != null) {
-            attachedView.setPlayer(null);
-            attachedView = null;
-        }
-        if (player != null) {
-            player.release();
-            player = null;
-        }
+        pool.clear();
         super.onDestroyView();
+    }
+
+    @Nullable
+    private Slot slotFor(final int position) {
+        if (position < 0) {
+            return null;
+        }
+        for (final Slot slot : pool) {
+            if (slot.position == position) {
+                return slot;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private ShortsAdapter.Holder holderAt(final int position) {
+        if (pager == null || position < 0) {
+            return null;
+        }
+        final RecyclerView.ViewHolder holder = ((RecyclerView) pager.getChildAt(0))
+                .findViewHolderForAdapterPosition(position);
+        return holder instanceof ShortsAdapter.Holder ? (ShortsAdapter.Holder) holder : null;
     }
 
     private void select(final int position) {
         if (position == currentPos || position < 0 || position >= shorts.size()) {
             return;
         }
+        if (currentPos >= 0) {
+            selectedAt = SystemClock.elapsedRealtime();
+        }
         currentPos = position;
-        if (player != null) {
-            player.stop();
+        // Players outside the window (one behind, current, one ahead) are freed first.
+        for (final Slot slot : pool) {
+            if (slot.position >= 0 && Math.abs(slot.position - position) > 1) {
+                slot.clear();
+            }
         }
-        attach(position);
-        if (loading != null) {
-            loading.dispose();
+        prepare(position);
+        prepare(position + 1);
+        prepare(position - 1);
+        for (int i = 2; i <= PREFETCH_AHEAD; i++) {
+            if (position + i < shorts.size()) {
+                ShortsStore.prefetch(shorts.get(position + i));
+            }
         }
-        final StreamEntity item = shorts.get(position);
-        loading = Single.fromCallable(() -> buildSource(item))
+        for (final Slot slot : pool) {
+            final boolean current = slot.position == position;
+            if (!current && slot.position >= 0) {
+                slot.player.seekTo(0);
+            }
+            slot.player.setPlayWhenReady(current && isResumed());
+        }
+        final Slot slot = slotFor(position);
+        if (slot != null && slot.rendered) {
+            Log.d("ShortsTTFF", "first frame pos=" + position + " ms=0 (ready ahead)");
+        }
+        pager.post(this::attachAll);
+    }
+
+    private void prepare(final int position) {
+        if (position < 0 || position >= shorts.size() || slotFor(position) != null) {
+            return;
+        }
+        final Slot slot = slotFor(-1) != null ? slotFor(-1) : freeSlot();
+        if (slot == null) {
+            return;
+        }
+        slot.position = position;
+        final ShortsStore.Item item = shorts.get(position);
+        if (warmPlayer != null && item.url.equals(warmUrl)) {
+            // Already buffering: take the spare player instead of starting over.
+            MAIN.removeCallbacks(RELEASE_WARM);
+            slot.player.release();
+            slot.use(warmPlayer);
+            warmPlayer = null;
+            warmUrl = null;
+            slot.player.setPlayWhenReady(position == currentPos && isResumed());
+            return;
+        }
+        slot.loading = Maybe.fromCallable(() -> ShortsStore.resolve(item))
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(source -> {
-                    if (player != null && currentPos == position) {
-                        player.setMediaSource(source);
-                        player.prepare();
-                        player.play();
+                    if (slot.position == position) {
+                        slot.player.setMediaSource(mediaSource(dataSource, source));
+                        slot.player.prepare();
+                        slot.player.setPlayWhenReady(position == currentPos && isResumed());
+                        attachAll();
                     }
-                }, e -> { });
+                }, e -> Log.w("ShortsFragment", "Could not load " + item.url, e));
     }
 
-    private void attach(final int position) {
-        if (attachedView != null) {
-            attachedView.setPlayer(null);
-            attachedView = null;
+    @Nullable
+    private Slot freeSlot() {
+        for (final Slot slot : pool) {
+            if (slot.position < 0) {
+                return slot;
+            }
         }
-        final RecyclerView rv = (RecyclerView) pager.getChildAt(0);
-        final RecyclerView.ViewHolder holder = rv.findViewHolderForAdapterPosition(position);
-        if (holder instanceof ShortsAdapter.Holder && player != null) {
-            attachedView = ((ShortsAdapter.Holder) holder).playerView;
-            attachedThumb = ((ShortsAdapter.Holder) holder).thumb;
-            attachedThumb.setVisibility(View.VISIBLE);
-            attachedView.setPlayer(player);
+        return null;
+    }
+
+    private void attachAll() {
+        for (final Slot slot : pool) {
+            final ShortsAdapter.Holder holder = holderAt(slot.position);
+            if (holder != null && holder.playerView.getPlayer() != slot.player) {
+                holder.playerView.setPlayer(slot.player);
+            }
         }
     }
 
-    private MediaSource buildSource(final StreamEntity item) throws Exception {
-        final StreamInfo info = StreamInfo.getInfo(NewPipe.getService(item.getServiceId()),
-                item.getUrl());
-        VideoStream muxed = null;
-        for (final VideoStream s : info.getVideoStreams()) {
-            if (!s.isVideoOnly() && s.getContent() != null
-                    && (muxed == null || s.getHeight() > muxed.getHeight())) {
-                muxed = s;
-            }
+    private void onFirstFrame(final Slot slot) {
+        slot.rendered = true;
+        final ShortsAdapter.Holder holder = holderAt(slot.position);
+        if (holder != null && holder.playerView.getPlayer() == slot.player) {
+            holder.thumb.setVisibility(View.GONE);
         }
-        if (muxed != null) {
-            return dataSource.getYoutubeProgressiveMediaSourceFactory()
-                    .createMediaSource(MediaItem.fromUri(muxed.getContent()));
+        if (slot.position == currentPos) {
+            Log.d("ShortsTTFF", "first frame pos=" + currentPos + " ms="
+                    + (SystemClock.elapsedRealtime() - selectedAt));
         }
-        VideoStream video = null;
-        for (final VideoStream s : info.getVideoOnlyStreams()) {
-            if (s.getContent() != null && s.getHeight() <= 1080
-                    && (video == null || s.getHeight() > video.getHeight())) {
-                video = s;
-            }
-        }
-        AudioStream audio = null;
-        for (final AudioStream s : info.getAudioStreams()) {
-            if (s.getContent() != null && (audio == null || s.getAverageBitrate()
-                    > audio.getAverageBitrate())) {
-                audio = s;
-            }
-        }
-        if (video == null) {
-            throw new IllegalStateException("No playable stream");
-        }
-        final MediaSource v = dataSource.getYoutubeProgressiveMediaSourceFactory()
-                .createMediaSource(MediaItem.fromUri(video.getContent()));
-        if (audio == null) {
-            return v;
-        }
-        final MediaSource a = dataSource.getYoutubeProgressiveMediaSourceFactory()
-                .createMediaSource(MediaItem.fromUri(audio.getContent()));
-        return new MergingMediaSource(v, a);
     }
 
     private final class ShortsAdapter extends RecyclerView.Adapter<ShortsAdapter.Holder> {
@@ -304,9 +481,11 @@ public class ShortsFragment extends Fragment {
                 page.addView(info, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
                 page.setOnClickListener(v -> {
-                    if (player == null) {
+                    final Slot slot = slotFor(getBindingAdapterPosition());
+                    if (slot == null) {
                         return;
                     }
+                    final ExoPlayer player = slot.player;
                     if (player.isPlaying()) {
                         player.pause();
                         pauseIcon.setVisibility(View.VISIBLE);
@@ -328,31 +507,24 @@ public class ShortsFragment extends Fragment {
 
         @Override
         public void onBindViewHolder(@NonNull final Holder holder, final int position) {
-            final StreamEntity item = shorts.get(position);
-            holder.title.setText(item.getTitle());
-            holder.channel.setText(item.getUploader());
+            final ShortsStore.Item item = shorts.get(position);
+            holder.title.setText(item.title);
+            holder.channel.setText(item.uploader);
             holder.pauseIcon.setVisibility(View.GONE);
             holder.thumb.setVisibility(View.VISIBLE);
-            CoilHelper.INSTANCE.loadThumbnail(holder.thumb, item.getThumbnailUrl());
-            if (position == currentPos) {
-                holder.itemView.post(() -> attach(position));
-            }
+            CoilHelper.INSTANCE.loadThumbnail(holder.thumb, item.thumbnailUrl);
+            holder.itemView.post(ShortsFragment.this::attachAll);
         }
 
         @Override
         public void onViewAttachedToWindow(@NonNull final Holder holder) {
-            // Hide the still image once the player renders its first frame.
-            if (holder.getBindingAdapterPosition() == currentPos) {
-                holder.thumb.setVisibility(View.VISIBLE);
-            }
+            holder.itemView.post(ShortsFragment.this::attachAll);
         }
 
         @Override
         public void onViewRecycled(@NonNull final Holder holder) {
-            if (holder.playerView == attachedView) {
-                holder.playerView.setPlayer(null);
-                attachedView = null;
-            }
+            holder.playerView.setPlayer(null);
+            holder.thumb.setVisibility(View.VISIBLE);
         }
 
         @Override

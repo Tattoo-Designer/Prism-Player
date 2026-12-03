@@ -89,6 +89,7 @@ public class LibraryFragment extends Fragment {
     public void onResume() {
         super.onResume();
         loadContent();
+        ShortsFragment.warmUp(requireContext());
     }
 
     @Override
