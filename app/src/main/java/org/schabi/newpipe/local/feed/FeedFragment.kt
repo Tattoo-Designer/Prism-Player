@@ -483,7 +483,7 @@ class FeedFragment : BaseStateFragment<FeedState>() {
         }
     }
 
-    private var shelfShorts: List<org.schabi.newpipe.database.stream.model.StreamEntity> = emptyList()
+    private var shelfShorts: List<org.schabi.newpipe.util.ShortsStore.Item> = emptyList()
 
     /** Loads the Shorts for the Feed shelf; re-renders once when they differ from the shown ones. */
     private fun refreshShelf(state: FeedState.LoadedState) {
@@ -491,7 +491,7 @@ class FeedFragment : BaseStateFragment<FeedState>() {
         val app = requireContext().applicationContext
         Thread {
             val found = runCatching {
-                org.schabi.newpipe.NewPipeDatabase.getInstance(app).feedDAO().getShortCandidates().take(4)
+                org.schabi.newpipe.util.ShortsStore.refresh(app).take(4)
             }.getOrDefault(emptyList())
             activity?.runOnUiThread {
                 if (view != null && found.map { it.url } != shelfShorts.map { it.url }) {
@@ -501,6 +501,21 @@ class FeedFragment : BaseStateFragment<FeedState>() {
                 }
             }
         }.start()
+    }
+
+    private fun isLive(item: StreamItem) = org.schabi.newpipe.util.StreamTypeUtil.isLiveStream(item.streamWithState.stream.streamType)
+
+    /** Live streams go somewhere in ranks 2 to 8, spaced apart, instead of on the very top. */
+    private fun placeLive(items: List<StreamItem>): List<StreamItem> {
+        val live = items.filter { isLive(it) }
+        if (live.isEmpty()) return items
+        val result = items.filterNot { isLive(it) }.toMutableList()
+        var at = -1
+        live.forEach {
+            at = maxOf(at + 2, 1 + Math.floorMod(it.streamWithState.stream.url.hashCode(), 4))
+            result.add(minOf(at, result.size), it)
+        }
+        return result
     }
 
     @SuppressLint("StringFormatMatches")
@@ -515,18 +530,10 @@ class FeedFragment : BaseStateFragment<FeedState>() {
         // This need to be saved in a variable as the update occurs async
         val oldOldestSubscriptionUpdate = oldestSubscriptionUpdate
 
-        val groups = ArrayList<com.xwray.groupie.Group>(loadedState.items)
+        val groups = ArrayList<com.xwray.groupie.Group>(placeLive(loadedState.items))
         if (shelfShorts.isNotEmpty() && org.schabi.newpipe.util.ShortsFilter.isHidden(requireContext())) {
-            var leadingLive = 0
-            while (leadingLive < loadedState.items.size &&
-                org.schabi.newpipe.util.StreamTypeUtil.isLiveStream(
-                    loadedState.items[leadingLive].streamWithState.stream.streamType
-                )
-            ) {
-                leadingLive++
-            }
             groups.add(
-                minOf(groups.size, leadingLive + 3),
+                minOf(groups.size, 3),
                 org.schabi.newpipe.local.feed.item.ShortsShelfItem(shelfShorts) { url ->
                     NavigationHelper.openShorts(fm, url)
                 }
@@ -702,7 +709,7 @@ class FeedFragment : BaseStateFragment<FeedState>() {
                             )
                         )
                     }
-                } else {
+                } else if (!isLive(item)) {
                     // Decreases execution time due to the order of the items (newest always on top)
                     // Once a item is is before the updateTime we can skip all following items
                     doCheck = false

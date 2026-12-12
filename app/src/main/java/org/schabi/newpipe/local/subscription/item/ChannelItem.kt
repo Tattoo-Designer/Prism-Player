@@ -17,7 +17,8 @@ class ChannelItem(
     private val infoItem: ChannelInfoItem,
     private val subscriptionId: Long = -1L,
     var itemVersion: ItemVersion = ItemVersion.NORMAL,
-    var gesturesListener: OnClickGesture<ChannelInfoItem>? = null
+    var gesturesListener: OnClickGesture<ChannelInfoItem>? = null,
+    private val detailOverride: String? = null
 ) : Item<GroupieViewHolder>() {
     override fun getId(): Long = if (subscriptionId == -1L) super.getId() else subscriptionId
 
@@ -66,6 +67,7 @@ class ChannelItem(
     }
 
     private fun getDetailLine(context: Context): String {
+        if (detailOverride != null) return detailOverride
         var details = if (infoItem.subscriberCount >= 0) {
             Localization.shortSubscriberCount(context, infoItem.subscriberCount)
         } else {

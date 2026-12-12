@@ -12,6 +12,26 @@
         <item>Violet</item>
         <item>Blue</item>
         <item>Aurora (slow color drift)</item>
+        <item>Atmosphere: Aquarium</item>
+        <item>Atmosphere: Deep Space</item>
+        <item>Atmosphere: Lo-fi Night</item>
+        <item>Atmosphere: Rain on Glass</item>
+        <item>Console tributes: Cream &amp; Red</item>
+        <item>Console tributes: Dusk</item>
+        <item>Console tributes: Ember</item>
+        <item>Console tributes: Sky</item>
+        <item>Materials: Brushed Metal</item>
+        <item>Materials: Gold</item>
+        <item>Materials: Holo</item>
+        <item>Materials: Paper</item>
+        <item>Nostalgia: CRT</item>
+        <item>Nostalgia: Frutiger Aero</item>
+        <item>Nostalgia: Pixel</item>
+        <item>Nostalgia: Y2K Chrome</item>
+        <item>Seasonal: Autumn Leaves</item>
+        <item>Seasonal: Cherry Blossom</item>
+        <item>Seasonal: Halloween Fog</item>
+        <item>Seasonal: Snowfall</item>
     </string-array>
     <string-array name="vita_palette_values" translatable="false">
         <item>classic</item>
@@ -19,6 +39,26 @@
         <item>rose</item>
         <item>mint</item>
         <item>aurora</item>
+        <item>p-atmosphere-aquarium</item>
+        <item>p-atmosphere-deep-space</item>
+        <item>p-atmosphere-lo-fi-night</item>
+        <item>p-atmosphere-rain-on-glass</item>
+        <item>p-console-tributes-cream-red</item>
+        <item>p-console-tributes-dusk</item>
+        <item>p-console-tributes-ember</item>
+        <item>p-console-tributes-sky</item>
+        <item>p-materials-brushed-metal</item>
+        <item>p-materials-gold</item>
+        <item>p-materials-holo</item>
+        <item>p-materials-paper</item>
+        <item>p-nostalgia-crt</item>
+        <item>p-nostalgia-frutiger-aero</item>
+        <item>p-nostalgia-pixel</item>
+        <item>p-nostalgia-y2k-chrome</item>
+        <item>p-seasonal-autumn-leaves</item>
+        <item>p-seasonal-cherry-blossom</item>
+        <item>p-seasonal-halloween-fog</item>
+        <item>p-seasonal-snowfall</item>
     </string-array>
 
     <color name="vita_blue_top">#0A2E8C</color>

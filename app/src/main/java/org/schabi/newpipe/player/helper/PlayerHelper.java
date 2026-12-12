@@ -40,7 +40,6 @@ import org.schabi.newpipe.player.Player;
 import org.schabi.newpipe.player.playqueue.PlayQueue;
 import org.schabi.newpipe.player.playqueue.PlayQueueItem;
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue;
-import org.schabi.newpipe.util.ListHelper;
 import org.schabi.newpipe.util.Localization;
 
 import java.lang.annotation.Retention;
@@ -281,7 +280,9 @@ public final class PlayerHelper {
             case PlayerHelper.AutoplayType.AUTOPLAY_TYPE_NEVER:
                 return false;
             case PlayerHelper.AutoplayType.AUTOPLAY_TYPE_WIFI:
-                return !ListHelper.isMeteredNetwork(context);
+                // Prism: a tap on a video is an explicit "play", so it must not need a second
+                // tap on mobile data either; only "Never" keeps the player from starting.
+                return true;
             case PlayerHelper.AutoplayType.AUTOPLAY_TYPE_ALWAYS:
             default:
                 return true;

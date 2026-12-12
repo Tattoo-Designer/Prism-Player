@@ -447,8 +447,9 @@ public final class NavigationHelper {
             // opening new stream while already playing in main player
             autoPlay = PlayerHelper.isAutoplayAllowedByUser(context);
         } else {
-            // opening new stream while already playing in another player
-            autoPlay = false;
+            // opening new stream while already playing in another player (Prism: the tap is an
+            // explicit play, so honour the autoplay setting instead of needing a second tap)
+            autoPlay = PlayerHelper.isAutoplayAllowedByUser(context);
         }
 
         final RunnableWithVideoDetailFragment onVideoDetailFragmentReady = detailFragment -> {

@@ -48,6 +48,14 @@
         app:singleLineTitle="false"
         app:iconSpaceReserved="false" />
 
+    <PreferenceScreen
+        android:fragment="org.schabi.newpipe.settings.InterestsFragment"
+        android:key="vita_interests_screen"
+        android:summary="@string/interests_summary"
+        android:title="@string/interests_title"
+        app:singleLineTitle="false"
+        app:iconSpaceReserved="false" />
+
     <MultiSelectListPreference
         android:key="@string/show_channel_tabs_key"
         android:summary="@string/show_channel_tabs_summary"

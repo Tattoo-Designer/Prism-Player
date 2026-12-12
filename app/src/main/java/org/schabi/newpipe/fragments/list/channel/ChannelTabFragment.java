@@ -47,6 +47,17 @@ public class ChannelTabFragment extends BaseListInfoFragment<InfoItem, ChannelTa
 
     private PlaylistControlBinding playlistControlBinding;
 
+    // Sort of the Videos list. The channel page is served newest first, so "oldest" reverses what
+    // was loaded and "most viewed" sorts it; while a non-default sort is chosen more pages are
+    // fetched automatically (up to MAX_SORT_PAGES) so the result covers more than the first page.
+    private static final int SORT_NEWEST = 0;
+    private static final int SORT_OLDEST = 1;
+    private static final int SORT_MOST_VIEWED = 2;
+    private static final int MAX_SORT_PAGES = 25;
+    private int sortMode = SORT_NEWEST;
+    private int sortPagesLoaded = 0;
+    private final List<InfoItem> receivedItems = new java.util.ArrayList<>();
+
     @NonNull
     public static ChannelTabFragment getInstance(final int serviceId,
                                                  final ListLinkHandler tabHandler,
@@ -87,6 +98,12 @@ public class ChannelTabFragment extends BaseListInfoFragment<InfoItem, ChannelTa
 
     @Override
     protected List<InfoItem> filterItems(final List<InfoItem> items) {
+        final List<InfoItem> kept = filterShorts(items);
+        receivedItems.addAll(kept);
+        return kept;
+    }
+
+    private List<InfoItem> filterShorts(final List<InfoItem> items) {
         // Shorts live in the Feed shelf and Library > Shorts; the Videos tab leaves them out.
         if (tabHandler.getContentFilters().isEmpty()
                 || !org.schabi.newpipe.extractor.channel.tabs.ChannelTabs.VIDEOS
@@ -104,9 +121,82 @@ public class ChannelTabFragment extends BaseListInfoFragment<InfoItem, ChannelTa
         if (ChannelTabHelper.isStreamsTab(tabHandler)) {
             playlistControlBinding = PlaylistControlBinding
                     .inflate(activity.getLayoutInflater(), itemsList, false);
-            return playlistControlBinding::getRoot;
+            final android.widget.LinearLayout header =
+                    new android.widget.LinearLayout(requireContext());
+            header.setOrientation(android.widget.LinearLayout.VERTICAL);
+            header.setLayoutParams(new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            header.addView(createSortChips());
+            header.addView(playlistControlBinding.getRoot());
+            return () -> header;
         }
         return null;
+    }
+
+    private View createSortChips() {
+        final android.content.Context ctx = requireContext();
+        final float dp = ctx.getResources().getDisplayMetrics().density;
+        final com.google.android.material.chip.ChipGroup group =
+                new com.google.android.material.chip.ChipGroup(ctx);
+        group.setSingleSelection(true);
+        group.setSelectionRequired(true);
+        group.setPadding((int) (12 * dp), (int) (4 * dp), (int) (12 * dp), 0);
+        final int[] labels = {R.string.sort_newest, R.string.sort_oldest,
+                R.string.sort_most_viewed};
+        for (int mode = 0; mode < labels.length; mode++) {
+            final com.google.android.material.chip.Chip chip =
+                    new com.google.android.material.chip.Chip(ctx);
+            chip.setId(View.generateViewId());
+            chip.setText(labels[mode]);
+            chip.setCheckable(true);
+            chip.setChecked(mode == sortMode);
+            final int selected = mode;
+            chip.setOnClickListener(v -> setSortMode(selected));
+            group.addView(chip);
+        }
+        return group;
+    }
+
+    private void setSortMode(final int mode) {
+        if (mode == sortMode) {
+            return;
+        }
+        sortMode = mode;
+        sortPagesLoaded = 0;
+        applySort();
+        if (sortMode != SORT_NEWEST && hasMoreItems()) {
+            loadMoreItems();
+        }
+    }
+
+    private void applySort() {
+        if (infoListAdapter == null || receivedItems.isEmpty()) {
+            return;
+        }
+        final List<InfoItem> sorted = new java.util.ArrayList<>(receivedItems);
+        if (sortMode == SORT_OLDEST) {
+            java.util.Collections.reverse(sorted);
+        } else if (sortMode == SORT_MOST_VIEWED) {
+            sorted.sort((a, b) -> Long.compare(viewsOf(b), viewsOf(a)));
+        }
+        infoListAdapter.clearStreamItemList();
+        infoListAdapter.addInfoItemList(sorted);
+    }
+
+    private static long viewsOf(final InfoItem item) {
+        return item instanceof StreamInfoItem ? ((StreamInfoItem) item).getViewCount() : -1;
+    }
+
+    @Override
+    public void handleNextItems(final ListExtractor.InfoItemsPage<InfoItem> result) {
+        super.handleNextItems(result);
+        if (sortMode != SORT_NEWEST) {
+            applySort();
+            sortPagesLoaded++;
+            if (sortPagesLoaded < MAX_SORT_PAGES && hasMoreItems()) {
+                loadMoreItems();
+            }
+        }
     }
 
     @Override
@@ -131,6 +221,9 @@ public class ChannelTabFragment extends BaseListInfoFragment<InfoItem, ChannelTa
 
     @Override
     public void handleResult(@NonNull final ChannelTabInfo result) {
+        if (infoListAdapter.getItemsList().isEmpty()) {
+            receivedItems.clear();
+        }
         super.handleResult(result);
 
         // FIXME this is a really hacky workaround, to avoid storing useless data in the fragment

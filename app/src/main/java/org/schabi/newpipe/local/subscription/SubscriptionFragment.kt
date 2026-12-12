@@ -68,6 +68,7 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
     private lateinit var feedGroupsSortMenuItem: GroupsHeader
     private val subscriptionsSection = Section()
     private val liveSection = Section()
+    private val recommendedSection = Section()
 
     @State
     @JvmField
@@ -105,11 +106,25 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
                     .getUploadersWithUnwatched(java.time.OffsetDateTime.now().minusDays(7))
                     .toSet()
             }.getOrDefault(emptySet())
+            val recommended = runCatching {
+                NewPipeDatabase.getInstance(appContext).feedDAO().getRecommendedChannels()
+            }.getOrDefault(emptyList())
             val live = runCatching {
                 NewPipeDatabase.getInstance(appContext).feedDAO().getLiveStreams()
             }.getOrDefault(emptyList())
             activity?.runOnUiThread {
                 if (_binding == null) return@runOnUiThread
+                recommendedSection.update(
+                    recommended.map {
+                        ChannelItem(
+                            ChannelInfoItem(it.serviceId, it.url, it.name),
+                            -1L,
+                            ChannelItem.ItemVersion.MINI,
+                            listenerRecommendedItem,
+                            getString(R.string.recommended_watched_count, it.plays)
+                        )
+                    }
+                )
                 liveSection.update(
                     live.map {
                         org.schabi.newpipe.local.feed.item.StreamItem(
@@ -323,6 +338,12 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
         groupAdapter.add(Section(Header(getString(R.string.duration_live)), listOf(liveSection)))
         liveSection.setHideWhenEmpty(true)
 
+        // Recommended: channels watched often (from history) that are not followed yet.
+        recommendedSection.setHideWhenEmpty(true)
+        groupAdapter.add(
+            Section(Header(getString(R.string.recommended_channels)), listOf(recommendedSection))
+        )
+
         subscriptionsSection.setPlaceholder(ImportSubscriptionsHintPlaceholderItem())
         subscriptionsSection.setHideWhenEmpty(true)
 
@@ -391,6 +412,17 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
         )
 
         override fun held(selectedItem: ChannelInfoItem) = showLongTapDialog(selectedItem)
+    }
+
+    private val listenerRecommendedItem = object : OnClickGesture<ChannelInfoItem> {
+        override fun selected(selectedItem: ChannelInfoItem) = NavigationHelper.openChannelFragment(
+            fm,
+            selectedItem.serviceId,
+            selectedItem.url,
+            selectedItem.name
+        )
+
+        override fun held(selectedItem: ChannelInfoItem) = ShareUtils.openUrlInBrowser(requireContext(), selectedItem.url)
     }
 
     override fun handleResult(result: SubscriptionState) {

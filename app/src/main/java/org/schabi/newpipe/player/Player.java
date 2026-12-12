@@ -55,6 +55,8 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -80,6 +82,7 @@ import com.google.android.exoplayer2.text.CueGroup;
 import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
 import com.google.android.exoplayer2.trackselection.MappingTrackSelector;
 import com.google.android.exoplayer2.upstream.DefaultBandwidthMeter;
+import com.google.android.exoplayer2.upstream.HttpDataSource;
 import com.google.android.exoplayer2.video.VideoSize;
 
 import org.schabi.newpipe.MainActivity;
@@ -121,6 +124,7 @@ import org.schabi.newpipe.player.ui.PopupPlayerUi;
 import org.schabi.newpipe.player.ui.VideoPlayerUi;
 import org.schabi.newpipe.util.DependentPreferenceHelper;
 import org.schabi.newpipe.util.ExtractorHelper;
+import org.schabi.newpipe.util.InfoCache;
 import org.schabi.newpipe.util.ListHelper;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.SerializedCache;
@@ -1572,8 +1576,17 @@ public final class Player implements PlaybackListener, Listener {
                 // switching to the buffering state
                 onBuffering();
                 break;
-            case ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE:
             case ERROR_CODE_IO_BAD_HTTP_STATUS:
+                if (retryAfterHttpRejection(error)) {
+                    isCatchableException = true;
+                    break;
+                }
+                // Source errors, signal on playQueue and move on:
+                if (!exoPlayerIsNull() && playQueue != null) {
+                    playQueue.error();
+                }
+                break;
+            case ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE:
             case ERROR_CODE_IO_FILE_NOT_FOUND:
             case ERROR_CODE_IO_NO_PERMISSION:
             case ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED:
@@ -1609,6 +1622,51 @@ public final class Player implements PlaybackListener, Listener {
         if (fragmentListener != null) {
             fragmentListener.onPlayerError(error, isCatchableException);
         }
+    }
+
+    private static final int MAX_HTTP_RETRIES = 2;
+    private String httpRetryUrl;
+    private int httpRetryCount;
+
+    /**
+     * YouTube answers 403/410/429 when a stream URL has expired, was bound to another
+     * session, or the request was flagged. Dropping the cached stream info and resolving it
+     * again (new URLs) fixes this most of the time, so retry a couple of times before giving up.
+     *
+     * @return true if a retry was started
+     */
+    private boolean retryAfterHttpRejection(@NonNull final PlaybackException error) {
+        final Throwable cause = error.getCause();
+        if (!(cause instanceof HttpDataSource.InvalidResponseCodeException)
+                || currentItem == null || exoPlayerIsNull() || playQueue == null) {
+            return false;
+        }
+        final int code = ((HttpDataSource.InvalidResponseCodeException) cause).responseCode;
+        if (code != 403 && code != 410 && code != 429 && code < 500) {
+            return false;
+        }
+
+        final String url = currentItem.getUrl();
+        if (!url.equals(httpRetryUrl)) {
+            httpRetryUrl = url;
+            httpRetryCount = 0;
+        }
+        if (httpRetryCount >= MAX_HTTP_RETRIES) {
+            return false;
+        }
+        httpRetryCount++;
+
+        InfoCache.getInstance().removeInfo(currentItem.getServiceId(), url,
+                InfoCache.Type.STREAM);
+        setRecovery();
+        onBuffering();
+        // back off a little more on each attempt
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (!exoPlayerIsNull() && playQueue != null) {
+                reloadPlayQueueManager();
+            }
+        }, 600L * httpRetryCount);
+        return true;
     }
 
     private void createErrorNotification(@NonNull final PlaybackException error) {
@@ -1882,6 +1940,8 @@ public final class Player implements PlaybackListener, Listener {
                         + ", currentMetadata=[" + info.getName() + "]");
             }
 
+            org.schabi.newpipe.util.interest.InterestStore.get(context)
+                    .onProgress(info, progressMillis);
             databaseUpdateDisposable.add(recordManager.saveStreamState(info, progressMillis)
                     .observeOn(AndroidSchedulers.mainThread())
                     .doOnError(e -> {

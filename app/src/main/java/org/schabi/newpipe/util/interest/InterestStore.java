@@ -1,0 +1,398 @@
+package org.schabi.newpipe.util.interest;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.util.Log;
+
+import androidx.annotation.NonNull;
+import androidx.preference.PreferenceManager;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.schabi.newpipe.NewPipeDatabase;
+import org.schabi.newpipe.database.stream.StreamStatisticsEntry;
+import org.schabi.newpipe.database.subscription.SubscriptionEntity;
+import org.schabi.newpipe.extractor.stream.StreamInfo;
+import org.schabi.newpipe.extractor.stream.StreamInfoItem;
+import org.schabi.newpipe.local.history.HistoryRecordManager;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * The on-device interest store: what was watched (see {@link InterestModel}), what was marked
+ * "not interested" and which Shorts were already seen. One JSON file; nothing leaves the device.
+ */
+public final class InterestStore {
+    private static final String TAG = "InterestStore";
+    private static final String FILE = "interests.json";
+    private static final String OLD_PREFS_KEY = "vita_interest_profile";
+    private static final double STARTED_FRACTION = 0.10;
+    private static final long UNKNOWN_LENGTH_MILLIS = 60_000;
+    private static final int MAX_URLS = 500;
+    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor();
+
+    private static InterestStore instance;
+
+    private final Context app;
+    private final InterestModel model = new InterestModel();
+    private final LinkedHashSet<String> disliked = new LinkedHashSet<>();
+    private final LinkedHashSet<String> seenShorts = new LinkedHashSet<>();
+    private final Map<String, Integer> badChannels = new LinkedHashMap<>();
+    private final Map<String, Integer> badTerms = new LinkedHashMap<>();
+    /** Highest weight already counted for a video in this process: avoids repeated work. */
+    private final Map<String, Integer> counted = new ConcurrentHashMap<>();
+    private boolean seeded;
+
+    private InterestStore(final Context context) {
+        app = context.getApplicationContext();
+        load();
+    }
+
+    @NonNull
+    public static synchronized InterestStore get(@NonNull final Context context) {
+        if (instance == null) {
+            instance = new InterestStore(context);
+            if (!instance.seeded) {
+                WRITER.execute(instance::seedFromHistory);
+            }
+        }
+        return instance;
+    }
+
+    // region Watching
+
+    /**
+     * Called with the playback position. 10% watched counts as one watch, more than half counts
+     * double; streams of unknown length count after a minute.
+     */
+    public void onProgress(@NonNull final StreamInfo info, final long progressMillis) {
+        final long length = info.getDuration() * 1000;
+        final int level;
+        if (length <= 0) {
+            level = progressMillis >= UNKNOWN_LENGTH_MILLIS ? 1 : 0;
+        } else if (progressMillis * 2 > length) {
+            level = 2;
+        } else {
+            level = progressMillis >= length * STARTED_FRACTION ? 1 : 0;
+        }
+        final String url = info.getUrl();
+        if (level == 0 || counted.getOrDefault(url, 0) >= level) {
+            return;
+        }
+        counted.put(url, level);
+        WRITER.execute(() -> {
+            final boolean subscribed = subscribedChannels(app).contains(info.getUploaderUrl());
+            final List<String> tags = InterestModel.tags(info.getName(),
+                    info.getDescription() == null ? null : info.getDescription().content(),
+                    info.getTags(), info.getCategory());
+            synchronized (this) {
+                model.record(url, info.getUploaderUrl(), tags, level + (subscribed ? 0.5 : 0));
+                save();
+            }
+            Log.d(TAG, "watch weight=" + (level + (subscribed ? 0.5 : 0)) + " tags=" + tags);
+        });
+    }
+
+    /** First run: take the last watched videos of the history. Titles only; no extra network. */
+    private void seedFromHistory() {
+        try {
+            final List<StreamStatisticsEntry> history = new ArrayList<>(
+                    new HistoryRecordManager(app).getStreamStatistics().firstOrError()
+                            .blockingGet());
+            history.sort((a, b) -> b.getLatestAccessDate().compareTo(a.getLatestAccessDate()));
+            final Set<String> subscribed = subscribedChannels(app);
+            final List<StreamStatisticsEntry> watched = new ArrayList<>();
+            for (final StreamStatisticsEntry entry : history) {
+                final long length = entry.getStreamEntity().getDuration() * 1000;
+                if (length <= 0 || entry.getProgressMillis() >= length * STARTED_FRACTION) {
+                    watched.add(entry);
+                    if (watched.size() == InterestModel.WINDOW) {
+                        break;
+                    }
+                }
+            }
+            synchronized (this) {
+                // Anything watched while this ran is newer than the history rows.
+                final List<InterestModel.Watch> recent = model.window();
+                model.clear();
+                for (int i = watched.size() - 1; i >= 0; i--) {
+                    final StreamStatisticsEntry entry = watched.get(i);
+                    final String channel = entry.getStreamEntity().getUploaderUrl();
+                    final long length = entry.getStreamEntity().getDuration() * 1000;
+                    final double weight = (length > 0 && entry.getProgressMillis() * 2 > length
+                            ? 2 : 1) + (subscribed.contains(channel) ? 0.5 : 0);
+                    model.record(entry.getStreamEntity().getUrl(), channel,
+                            InterestModel.tags(entry.getStreamEntity().getTitle(), null, null,
+                                    null), weight);
+                }
+                for (final InterestModel.Watch w : recent) {
+                    model.record(w.url, w.channel, w.tags, w.weight);
+                }
+                seeded = true;
+                save();
+                Log.d(TAG, "seeded from history: " + watched.size() + " videos, top="
+                        + model.topTags(15));
+            }
+        } catch (final Exception e) {
+            Log.w(TAG, "Could not seed from the history", e);
+        }
+    }
+
+    /** Urls of the subscribed channels. Call off the main thread. */
+    @NonNull
+    public static Set<String> subscribedChannels(@NonNull final Context context) {
+        final Set<String> result = new HashSet<>();
+        try {
+            for (final SubscriptionEntity s : NewPipeDatabase.getInstance(context)
+                    .subscriptionDAO().getAll().blockingFirst()) {
+                result.add(s.getUrl());
+            }
+        } catch (final Exception e) {
+            Log.w(TAG, "Could not read the subscriptions", e);
+        }
+        return result;
+    }
+
+    // endregion
+    // region Not interested
+
+    public synchronized void dislike(@NonNull final StreamInfoItem item) {
+        remember(disliked, item.getUrl());
+        bump(badChannels, item.getUploaderUrl());
+        for (final String word : InterestModel.words(item.getName())) {
+            bump(badTerms, word);
+        }
+        save();
+    }
+
+    public synchronized boolean isDisliked(final String url) {
+        return url != null && disliked.contains(url);
+    }
+
+    /** 0 for nothing; more for each "not interested" on the channel, a little for words. */
+    public synchronized int penalty(@NonNull final StreamInfoItem item) {
+        int penalty = item.getUploaderUrl() == null
+                ? 0 : badChannels.getOrDefault(item.getUploaderUrl(), 0) * 2;
+        for (final String word : InterestModel.words(item.getName())) {
+            if (badTerms.getOrDefault(word, 0) >= 2) {
+                penalty++;
+            }
+        }
+        return penalty;
+    }
+
+    /** Topics marked "not interested" at least twice. */
+    private Set<String> blockedTags() {
+        final Set<String> result = new HashSet<>();
+        for (final Map.Entry<String, Integer> e : badTerms.entrySet()) {
+            if (e.getValue() >= 2) {
+                result.add(e.getKey());
+            }
+        }
+        return result;
+    }
+
+    // endregion
+    // region Suggestions
+
+    /** Topics to search for, in the 65% top / 15% related / 20% older mix. */
+    @NonNull
+    public synchronized List<InterestModel.Pick> pick(final int count) {
+        return model.pick(count, blockedTags(), new Random());
+    }
+
+    /** How well a video matches; higher is better. */
+    public synchronized double rank(@NonNull final StreamInfoItem item,
+                                    @NonNull final Set<String> subscribed) {
+        final long age = item.getUploadDate() == null ? -1 : Duration.between(
+                item.getUploadDate().offsetDateTime(), OffsetDateTime.now()).toHours();
+        return model.rank(InterestModel.tags(item.getName(), null, null, null),
+                item.getUploaderUrl(), subscribed.contains(item.getUploaderUrl()), age);
+    }
+
+    /** Top topics with their score, best first; blocked ones are left out. */
+    @NonNull
+    public synchronized Map<String, Double> topInterests(final int count) {
+        final Map<String, Double> result = new LinkedHashMap<>();
+        final Set<String> blocked = blockedTags();
+        for (final String tag : model.topTags(count + blocked.size())) {
+            if (!blocked.contains(tag) && result.size() < count) {
+                result.put(tag, model.scores().get(tag));
+            }
+        }
+        return result;
+    }
+
+    /** Forgets the learned interests. Videos marked "not interested" stay hidden. */
+    public synchronized void reset() {
+        model.clear();
+        badChannels.clear();
+        badTerms.clear();
+        counted.clear();
+        seeded = true;
+        save();
+    }
+
+    public synchronized void markShortSeen(final String url) {
+        if (url != null && !seenShorts.contains(url)) {
+            remember(seenShorts, url);
+            save();
+        }
+    }
+
+    public synchronized boolean isShortSeen(final String url) {
+        return seenShorts.contains(url);
+    }
+
+    // endregion
+    // region Storage
+
+    private static void remember(final LinkedHashSet<String> set, final String url) {
+        set.remove(url);
+        set.add(url);
+        final Iterator<String> oldest = set.iterator();
+        while (set.size() > MAX_URLS) {
+            oldest.next();
+            oldest.remove();
+        }
+    }
+
+    private static void bump(final Map<String, Integer> counts, final String key) {
+        if (key == null || key.isEmpty()) {
+            return;
+        }
+        counts.merge(key, 1, Integer::sum);
+        final Iterator<String> oldest = counts.keySet().iterator();
+        while (counts.size() > 600) {
+            oldest.next();
+            oldest.remove();
+        }
+    }
+
+    private void load() {
+        final File file = new File(app.getFilesDir(), FILE);
+        if (!file.exists()) {
+            migrateDislikes();
+            return;
+        }
+        try {
+            final JSONObject root = new JSONObject(
+                    new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            seeded = root.optBoolean("seeded");
+            final List<InterestModel.Watch> watches = new ArrayList<>();
+            final JSONArray window = root.getJSONArray("window");
+            for (int i = 0; i < window.length(); i++) {
+                final JSONObject o = window.getJSONObject(i);
+                watches.add(new InterestModel.Watch(o.getString("u"), o.optString("c", null),
+                        strings(o.getJSONArray("t")), o.getDouble("w")));
+            }
+            model.restore(watches, counts(root.optJSONObject("tags")));
+            disliked.addAll(strings(root.optJSONArray("disliked")));
+            seenShorts.addAll(strings(root.optJSONArray("shorts")));
+            badChannels.putAll(counts(root.optJSONObject("badChannels")));
+            badTerms.putAll(counts(root.optJSONObject("badTerms")));
+        } catch (final Exception e) {
+            Log.w(TAG, "Could not read the interests", e);
+        }
+    }
+
+    /** Takes over the "not interested" data of earlier versions. */
+    private void migrateDislikes() {
+        final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(app);
+        final String old = prefs.getString(OLD_PREFS_KEY, null);
+        if (old == null) {
+            return;
+        }
+        try {
+            final JSONObject state = new JSONObject(old);
+            disliked.addAll(strings(state.optJSONArray("videos")));
+            badChannels.putAll(counts(state.optJSONObject("channels")));
+            for (final Map.Entry<String, Integer> e
+                    : counts(state.optJSONObject("terms")).entrySet()) {
+                badTerms.merge(InterestModel.normalize(e.getKey()), e.getValue(), Integer::sum);
+            }
+            save();
+            prefs.edit().remove(OLD_PREFS_KEY).apply();
+            Log.d(TAG, "migrated " + disliked.size() + " not-interested videos");
+        } catch (final JSONException e) {
+            Log.w(TAG, "Could not migrate the not-interested data", e);
+        }
+    }
+
+    private static List<String> strings(final JSONArray array) {
+        final List<String> result = new ArrayList<>();
+        for (int i = 0; array != null && i < array.length(); i++) {
+            result.add(array.optString(i));
+        }
+        return result;
+    }
+
+    private static Map<String, Integer> counts(final JSONObject object) {
+        final Map<String, Integer> result = new HashMap<>();
+        if (object != null) {
+            for (final Iterator<String> keys = object.keys(); keys.hasNext();) {
+                final String key = keys.next();
+                result.put(key, object.optInt(key));
+            }
+        }
+        return result;
+    }
+
+    /** Takes a snapshot now and writes it on the writer thread. */
+    private synchronized void save() {
+        try {
+            final JSONArray window = new JSONArray();
+            for (final InterestModel.Watch w : model.window()) {
+                window.put(new JSONObject().put("u", w.url).put("c", w.channel)
+                        .put("t", new JSONArray(w.tags)).put("w", w.weight));
+            }
+            final String json = new JSONObject()
+                    .put("seeded", seeded)
+                    .put("window", window)
+                    .put("tags", new JSONObject(model.lifetime()))
+                    .put("disliked", new JSONArray(disliked))
+                    .put("shorts", new JSONArray(seenShorts))
+                    .put("badChannels", new JSONObject(badChannels))
+                    .put("badTerms", new JSONObject(badTerms))
+                    .toString();
+            WRITER.execute(() -> write(json));
+        } catch (final JSONException e) {
+            Log.w(TAG, "Could not save the interests", e);
+        }
+    }
+
+    private void write(final String json) {
+        try {
+            final File tmp = new File(app.getFilesDir(), FILE + ".tmp");
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                out.write(json.getBytes(StandardCharsets.UTF_8));
+            }
+            if (!tmp.renameTo(new File(app.getFilesDir(), FILE))) {
+                Log.w(TAG, "Could not replace the interests file");
+            }
+        } catch (final java.io.IOException e) {
+            Log.w(TAG, "Could not write the interests", e);
+        }
+    }
+
+    // endregion
+}

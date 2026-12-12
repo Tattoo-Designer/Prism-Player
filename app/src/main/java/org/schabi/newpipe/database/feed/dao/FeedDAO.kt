@@ -39,6 +39,27 @@ abstract class FeedDAO {
     )
     abstract fun getUploadersWithUnwatched(since: OffsetDateTime): List<String>
 
+    /**
+     * Channels the user watches often but is not subscribed to, most watched first.
+     * Blocking: call off the main thread.
+     */
+    @Query(
+        """
+        SELECT s.uploader AS name, s.uploader_url AS url, s.service_id AS serviceId,
+        COUNT(*) AS plays
+        FROM streams s
+        INNER JOIN stream_history h ON h.stream_id = s.uid
+        WHERE s.uploader_url IS NOT NULL AND s.uploader_url != ''
+        AND s.uploader IS NOT NULL AND s.uploader != ''
+        AND s.uploader_url NOT IN (SELECT url FROM subscriptions)
+        GROUP BY s.uploader_url
+        HAVING COUNT(*) >= 2
+        ORDER BY plays DESC, MAX(h.access_date) DESC
+        LIMIT 12
+        """
+    )
+    abstract fun getRecommendedChannels(): List<RecommendedChannel>
+
     /** Shorts in the subscription feed, newest first (RSS links Shorts as /shorts/ urls). */
     @Query(
         """
@@ -282,3 +303,11 @@ abstract class FeedDAO {
         @NotificationMode notificationMode: Int
     ): Flowable<List<SubscriptionEntity>>
 }
+
+/** A not-yet-followed channel suggested from the watch history. */
+data class RecommendedChannel(
+    val name: String,
+    val url: String,
+    val serviceId: Int,
+    val plays: Int
+)

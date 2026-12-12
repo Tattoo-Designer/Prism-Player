@@ -923,4 +923,17 @@
     <string name="api23_requirement_dialog_title">NewPipe is dropping support for Android 5</string>
     <string name="api23_requirement_dialog_message">Unfortunately NewPipe depends on a few libraries that dropped support for Android 5.0 and 5.1. The next NewPipe release will therefore only work on devices with Android 6 or higher, sadly. Read more in the blogpost.</string>
     <string name="api23_requirement_dialog_blogpost">Blogpost</string>
+    <string name="interests_title">Your interests</string>
+    <string name="interests_summary">Topics learned from what you watch, kept only on this device</string>
+    <string name="interests_reset">Reset interests</string>
+    <string name="interests_reset_summary">Forget the learned topics and start over</string>
+    <string name="interests_reset_confirm">Forget all learned topics? Videos marked “not interested” stay hidden.</string>
+    <string name="interests_reset_done">Interests reset</string>
+    <string name="interests_empty">Nothing learned yet. Watch a few videos.</string>
+    <string name="sort_newest">Newest</string>
+    <string name="sort_oldest">Oldest</string>
+    <string name="sort_most_viewed">Most viewed</string>
+    <string name="recommended_channels">Recommended channels</string>
+    <string name="recommended_channels_hint">Channels you watch often but haven’t followed</string>
+    <string name="recommended_watched_count">Watched %1$d videos</string>
 </resources>

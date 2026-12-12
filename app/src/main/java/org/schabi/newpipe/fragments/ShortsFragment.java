@@ -35,6 +35,7 @@ import com.google.android.exoplayer2.ui.StyledPlayerView;
 import com.google.android.exoplayer2.upstream.DefaultBandwidthMeter;
 
 import org.schabi.newpipe.util.ShortsStore;
+import org.schabi.newpipe.util.interest.InterestStore;
 import org.schabi.newpipe.player.helper.PlayerDataSource;
 import org.schabi.newpipe.util.V2Ui;
 import org.schabi.newpipe.util.image.CoilHelper;
@@ -244,6 +245,12 @@ public class ShortsFragment extends Fragment {
         return root;
     }
 
+    private final Runnable markSeen = () -> {
+        if (isResumed() && currentPos >= 0 && currentPos < shorts.size()) {
+            InterestStore.get(requireContext()).markShortSeen(shorts.get(currentPos).url);
+        }
+    };
+
     private int indexOf(final String url) {
         for (int i = 0; i < shorts.size(); i++) {
             if (shorts.get(i).url.equals(url)) {
@@ -302,6 +309,7 @@ public class ShortsFragment extends Fragment {
     @Override
     public void onDestroyView() {
         disposables.clear();
+        MAIN.removeCallbacks(markSeen);
         for (final Slot slot : pool) {
             slot.clear();
             slot.player.release();
@@ -341,6 +349,9 @@ public class ShortsFragment extends Fragment {
             selectedAt = SystemClock.elapsedRealtime();
         }
         currentPos = position;
+        // Two seconds on screen counts as watched, so it is not offered again.
+        MAIN.removeCallbacks(markSeen);
+        MAIN.postDelayed(markSeen, 2_000);
         // Players outside the window (one behind, current, one ahead) are freed first.
         for (final Slot slot : pool) {
             if (slot.position >= 0 && Math.abs(slot.position - position) > 1) {

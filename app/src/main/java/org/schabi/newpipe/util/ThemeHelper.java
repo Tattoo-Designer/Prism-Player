@@ -83,7 +83,7 @@ public final class ThemeHelper {
      * @return true when the Vita glass look is applied
      */
     public static boolean isVitaPaletteActive(final Context context) {
-        return !isLightThemeSelected(context);
+        return PrismThemes.selected(context) != null || !isLightThemeSelected(context);
     }
 
     /**
@@ -99,6 +99,15 @@ public final class ThemeHelper {
         final String palette = PreferenceManager.getDefaultSharedPreferences(context)
                 .getString(context.getString(R.string.vita_palette_key),
                         context.getString(R.string.vita_palette_default));
+        final PrismThemes.Spec pack = PrismThemes.find(palette);
+        if (pack != null) {
+            context.getTheme().applyStyle(pack.style, true);
+            if (context instanceof android.app.Activity) {
+                ((android.app.Activity) context).getWindow().setBackgroundDrawable(
+                        new PackDrawable(pack, context.getResources().getDisplayMetrics().density));
+            }
+            return;
+        }
         final int overlay = switch (palette) {
             case "classic" -> R.style.VitaOverlay_Blue;
             case "rose" -> R.style.VitaOverlay_Plain;
@@ -139,6 +148,10 @@ public final class ThemeHelper {
         final String palette = PreferenceManager.getDefaultSharedPreferences(context)
                 .getString(context.getString(R.string.vita_palette_key),
                         context.getString(R.string.vita_palette_default));
+        final PrismThemes.Spec pack = PrismThemes.find(palette);
+        if (pack != null) {
+            return new PackDrawable(pack, context.getResources().getDisplayMetrics().density);
+        }
         return switch (palette) {
             case "classic" -> null;
             case "rose" -> new SceneDrawable(SceneDrawable.ROSE);
@@ -154,6 +167,9 @@ public final class ThemeHelper {
      * @return whether the light theme is selected
      */
     public static boolean isLightThemeSelected(final Context context) {
+        if (PrismThemes.isLight(context)) {
+            return true;
+        }
         final String selectedThemeKey = getSelectedThemeKey(context);
         final Resources res = context.getResources();
 
@@ -224,6 +240,12 @@ public final class ThemeHelper {
             }
         }
 
+        if (PrismThemes.isLight(context)) {
+            baseTheme = R.style.LightTheme;
+        } else if (PrismThemes.selected(context) != null) {
+            baseTheme = R.style.BlackTheme;
+        }
+
         if (serviceId <= -1) {
             return baseTheme;
         }
@@ -261,6 +283,11 @@ public final class ThemeHelper {
 
         final String selectedTheme = getSelectedThemeKey(context);
 
+        if (PrismThemes.isLight(context)) {
+            return R.style.LightSettingsTheme;
+        } else if (PrismThemes.selected(context) != null) {
+            return R.style.DarkSettingsTheme;
+        }
         if (selectedTheme.equals(lightTheme)) {
             return R.style.LightSettingsTheme;
         } else if (selectedTheme.equals(blackTheme)) {

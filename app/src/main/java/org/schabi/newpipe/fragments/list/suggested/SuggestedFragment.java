@@ -36,6 +36,8 @@ import org.schabi.newpipe.local.history.HistoryRecordManager;
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue;
 import org.schabi.newpipe.util.ExtractorHelper;
 import org.schabi.newpipe.util.NavigationHelper;
+import org.schabi.newpipe.util.interest.InterestModel;
+import org.schabi.newpipe.util.interest.InterestStore;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -71,7 +73,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     private static final int TYPE_MUSIC = 2;
     private static final int TYPE_PODCAST = 3;
     private static final Set<String> PODCAST_URLS = Collections.synchronizedSet(new HashSet<>());
-    // Live streams of subscribed channels: pinned to the top of Home.
+    // Live streams of subscribed channels: kept near the top of Home.
     private static final Set<String> PINNED_LIVE = Collections.synchronizedSet(new HashSet<>());
     private static int sourceFilter = -1;
     private static int typeFilter = TYPE_ALL;
@@ -305,7 +307,13 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             }
         }
 
-        return new Plan(watched, hiddenChannels, feed, starts);
+        // Topics to search for: mostly top interests, some related ones, some older ones.
+        final List<InterestModel.Pick> picks = InterestStore.get(context).pick(full ? 8 : 5);
+        android.util.Log.d("Interests", "searching " + picks.stream()
+                .map(p -> p.tag + ":" + p.kind)
+                .collect(java.util.stream.Collectors.joining(", ")));
+
+        return new Plan(watched, hiddenChannels, feed, starts, picks);
     }
 
     /** What a Home build starts from: the local history and feed, and the videos to expand. */
@@ -314,15 +322,59 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         final Set<String> hiddenChannels;
         final List<org.schabi.newpipe.database.stream.StreamWithState> feed;
         final List<String[]> starts;
+        final List<InterestModel.Pick> picks;
 
         Plan(final Set<String> watched, final Set<String> hiddenChannels,
              final List<org.schabi.newpipe.database.stream.StreamWithState> feed,
-             final List<String[]> starts) {
+             final List<String[]> starts, final List<InterestModel.Pick> picks) {
             this.watched = watched;
             this.hiddenChannels = hiddenChannels;
             this.feed = feed;
             this.starts = starts;
+            this.picks = picks;
         }
+    }
+
+    /** What one source answered. */
+    private static final class Fetched {
+        final int serviceId;
+        final List<InfoItem> items;
+
+        Fetched(final int serviceId, final List<InfoItem> items) {
+            this.serviceId = serviceId;
+            this.items = items;
+        }
+    }
+
+    /** Videos found by searching YouTube for one topic. */
+    private static Fetched searchTopic(final String topic) throws Exception {
+        final StreamingService service = ServiceList.YouTube;
+        final org.schabi.newpipe.extractor.search.SearchInfo search =
+                org.schabi.newpipe.extractor.search.SearchInfo.getInfo(service,
+                        service.getSearchQHFactory().fromQuery(topic,
+                                Collections.singletonList("videos"), ""));
+        final List<InfoItem> items = new ArrayList<>();
+        for (final InfoItem item : search.getRelatedItems()) {
+            if (item instanceof StreamInfoItem && items.size() < 10
+                    && !org.schabi.newpipe.util.StreamTypeUtil
+                    .isLiveStream(((StreamInfoItem) item).getStreamType())) {
+                items.add(item);
+            }
+        }
+        return new Fetched(service.getServiceId(), items);
+    }
+
+    /** Best matches first within one source; equal ones keep their order. */
+    private static List<InfoItem> ranked(final List<InfoItem> source, final InterestStore store,
+                                         final Set<String> subscribed) {
+        final java.util.Map<InfoItem, Double> score = new java.util.IdentityHashMap<>();
+        for (final InfoItem item : source) {
+            score.put(item, item instanceof StreamInfoItem
+                    ? store.rank((StreamInfoItem) item, subscribed) : 0.0);
+        }
+        final List<InfoItem> sorted = new ArrayList<>(source);
+        sorted.sort((a, b) -> Double.compare(score.get(b), score.get(a)));
+        return sorted;
     }
 
     /**
@@ -334,13 +386,20 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                                                   final java.util.function.Consumer<SuggestedInfo>
                                                           onLate) {
         final Plan plan = plan(context, full);
-        final int total = plan.starts.size();
+        final int total = plan.starts.size() + plan.picks.size();
         final ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, total));
-        final java.util.concurrent.CompletionService<StreamInfo> completion =
+        final java.util.concurrent.CompletionService<Fetched> completion =
                 new java.util.concurrent.ExecutorCompletionService<>(pool);
         for (final String[] start : plan.starts) {
-            completion.submit(() -> ExtractorHelper.getStreamInfo(
-                    Integer.parseInt(start[0]), start[1], false).blockingGet());
+            completion.submit(() -> {
+                final StreamInfo info = ExtractorHelper.getStreamInfo(
+                        Integer.parseInt(start[0]), start[1], false).blockingGet();
+                return new Fetched(info.getServiceId(),
+                        new ArrayList<>(info.getRelatedItems()));
+            });
+        }
+        for (final InterestModel.Pick pick : plan.picks) {
+            completion.submit(() -> searchTopic(pick.tag));
         }
         final long t0 = System.currentTimeMillis();
         final int needEarly = (int) Math.ceil(total * EARLY_FRACTION);
@@ -352,7 +411,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             if (left <= 0) {
                 break;
             }
-            final Future<StreamInfo> future = pollQuietly(completion, left);
+            final Future<Fetched> future = pollQuietly(completion, left);
             if (future == null) {
                 break;
             }
@@ -376,7 +435,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                 if (left <= 0) {
                     break;
                 }
-                final Future<StreamInfo> future = pollQuietly(completion, left);
+                final Future<Fetched> future = pollQuietly(completion, left);
                 if (future == null) {
                     break;
                 }
@@ -394,8 +453,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         return early;
     }
 
-    private static Future<StreamInfo> pollQuietly(
-            final java.util.concurrent.CompletionService<StreamInfo> completion,
+    private static Future<Fetched> pollQuietly(
+            final java.util.concurrent.CompletionService<Fetched> completion,
             final long millis) {
         try {
             return completion.poll(millis, TimeUnit.MILLISECONDS);
@@ -405,12 +464,12 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         }
     }
 
-    private static int collect(final Future<StreamInfo> future, final List<List<InfoItem>> sources,
+    private static int collect(final Future<Fetched> future, final List<List<InfoItem>> sources,
                                final int serviceId) {
         try {
-            final StreamInfo info = future.get();
-            sources.add(new ArrayList<>(info.getRelatedItems()));
-            return info.getServiceId();
+            final Fetched fetched = future.get();
+            sources.add(fetched.items);
+            return fetched.serviceId;
         } catch (final Exception ignored) {
             // Skip a source that fails to load; the others still produce suggestions.
             return serviceId;
@@ -434,9 +493,15 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         final List<InfoItem> demoted = new ArrayList<>();
         final java.util.Map<String, Integer> perChannel = new java.util.HashMap<>();
         final Set<String> seen = new HashSet<>();
+        final InterestStore store = InterestStore.get(context);
+        final Set<String> subscribed = InterestStore.subscribedChannels(context);
+        final List<List<InfoItem>> rankedSources = new ArrayList<>();
+        for (final List<InfoItem> source : sources) {
+            rankedSources.add(ranked(source, store, subscribed));
+        }
         for (int round = 0; merged.size() < MAX_ITEMS; round++) {
             boolean any = false;
-            for (final List<InfoItem> source : sources) {
+            for (final List<InfoItem> source : rankedSources) {
                 if (round >= source.size()) {
                     continue;
                 }
@@ -496,11 +561,16 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             if (entry.getStream().getUploadDate() != null
                     && entry.getStream().getUploadDate().isAfter(dayAgo)) {
                 todayItems.add(item);
-            } else if (subscriptionItems.size() < 40
-                    && !hiddenChannels.contains(((StreamInfoItem) item).getUploaderUrl())) {
+            } else if (!hiddenChannels.contains(((StreamInfoItem) item).getUploaderUrl())) {
                 subscriptionItems.add(item);
             }
         }
+        final List<InfoItem> bestSubs = ranked(subscriptionItems, store, subscribed);
+        subscriptionItems.clear();
+        subscriptionItems.addAll(bestSubs.subList(0, Math.min(40, bestSubs.size())));
+        final List<InfoItem> bestToday = ranked(todayItems, store, subscribed);
+        todayItems.clear();
+        todayItems.addAll(bestToday);
         if (!subscriptionItems.isEmpty()) {
             final List<InfoItem> withSubs = new ArrayList<>();
             int subIndex = 0;
@@ -567,7 +637,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                 PINNED_LIVE.add(liveItem.getUrl());
             }
         }
-        merged.addAll(0, liveFeed);
+        // mixExtras places them near the top, not glued to it.
+        merged.addAll(liveFeed);
         return mixExtras(new SuggestedInfo(serviceId, merged), Collections.emptyList());
     }
 
@@ -670,7 +741,12 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             mixed.add(extras.get(extraIndex++));
         }
         mixed.addAll(live);
-        mixed.addAll(0, pinned);
+        // Live streams of subscribed channels: somewhere in ranks 2 to 8, spaced apart.
+        int at = -1;
+        for (final InfoItem item : pinned) {
+            at = Math.max(at + 2, 1 + Math.floorMod(item.getUrl().hashCode(), 4));
+            mixed.add(Math.min(at, mixed.size()), item);
+        }
         return new SuggestedInfo(serviceId, mixed);
     }
 

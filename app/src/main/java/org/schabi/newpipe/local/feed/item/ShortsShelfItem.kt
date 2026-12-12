@@ -5,13 +5,13 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import com.xwray.groupie.viewbinding.BindableItem
 import org.schabi.newpipe.R
-import org.schabi.newpipe.database.stream.model.StreamEntity
 import org.schabi.newpipe.databinding.FeedShortsShelfBinding
+import org.schabi.newpipe.util.ShortsStore
 import org.schabi.newpipe.util.image.CoilHelper
 
 /** One compact row of Shorts thumbnails shown inside the Feed; opens the full-screen pager. */
 class ShortsShelfItem(
-    private val shorts: List<StreamEntity>,
+    private val shorts: List<ShortsStore.Item>,
     private val open: (String?) -> Unit
 ) : BindableItem<FeedShortsShelfBinding>() {
 
