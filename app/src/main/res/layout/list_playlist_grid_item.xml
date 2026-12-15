@@ -29,7 +29,7 @@
         android:layout_alignTop="@id/itemThumbnailView"
         android:layout_alignEnd="@id/itemThumbnailView"
         android:layout_alignBottom="@id/itemThumbnailView"
-        android:background="@color/playlist_stream_count_background_color"
+        android:background="@drawable/v2_playlist_count_overlay"
         android:drawableTop="@drawable/ic_playlist_play"
         android:drawableTint="@color/duration_text_color"
         android:gravity="center"

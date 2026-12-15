@@ -55,6 +55,7 @@ public final class InterestStore {
     private final Context app;
     private final InterestModel model = new InterestModel();
     private final LinkedHashSet<String> disliked = new LinkedHashSet<>();
+    private final LinkedHashSet<String> removedTopics = new LinkedHashSet<>();
     private final LinkedHashSet<String> seenShorts = new LinkedHashSet<>();
     private final Map<String, Integer> badChannels = new LinkedHashMap<>();
     private final Map<String, Integer> badTerms = new LinkedHashMap<>();
@@ -208,7 +209,14 @@ public final class InterestStore {
                 result.add(e.getKey());
             }
         }
+        result.addAll(removedTopics);
         return result;
+    }
+
+    /** Takes a topic off "Your interests"; it is not suggested again until a reset. */
+    public synchronized void removeTopic(final String topic) {
+        remember(removedTopics, topic);
+        save();
     }
 
     // endregion
@@ -247,6 +255,7 @@ public final class InterestStore {
         model.clear();
         badChannels.clear();
         badTerms.clear();
+        removedTopics.clear();
         counted.clear();
         seeded = true;
         save();
@@ -307,6 +316,7 @@ public final class InterestStore {
             }
             model.restore(watches, counts(root.optJSONObject("tags")));
             disliked.addAll(strings(root.optJSONArray("disliked")));
+            removedTopics.addAll(strings(root.optJSONArray("removed")));
             seenShorts.addAll(strings(root.optJSONArray("shorts")));
             badChannels.putAll(counts(root.optJSONObject("badChannels")));
             badTerms.putAll(counts(root.optJSONObject("badTerms")));
@@ -370,6 +380,7 @@ public final class InterestStore {
                     .put("window", window)
                     .put("tags", new JSONObject(model.lifetime()))
                     .put("disliked", new JSONArray(disliked))
+                    .put("removed", new JSONArray(removedTopics))
                     .put("shorts", new JSONArray(seenShorts))
                     .put("badChannels", new JSONObject(badChannels))
                     .put("badTerms", new JSONObject(badTerms))

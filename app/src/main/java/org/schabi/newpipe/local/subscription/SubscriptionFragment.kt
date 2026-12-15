@@ -25,6 +25,7 @@ import com.xwray.groupie.viewbinding.GroupieViewHolder
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import org.schabi.newpipe.NewPipeDatabase
 import org.schabi.newpipe.R
+import org.schabi.newpipe.database.feed.dao.RecommendedChannel
 import org.schabi.newpipe.database.feed.model.FeedGroupEntity.Companion.GROUP_ALL_ID
 import org.schabi.newpipe.databinding.DialogTitleBinding
 import org.schabi.newpipe.databinding.FeedItemCarouselBinding
@@ -47,11 +48,14 @@ import org.schabi.newpipe.local.subscription.item.FeedGroupCarouselItem
 import org.schabi.newpipe.local.subscription.item.GroupsHeader
 import org.schabi.newpipe.local.subscription.item.Header
 import org.schabi.newpipe.local.subscription.item.ImportSubscriptionsHintPlaceholderItem
+import org.schabi.newpipe.local.subscription.item.UpcomingItem
+import org.schabi.newpipe.util.ExtractorHelper
 import org.schabi.newpipe.util.NavigationHelper
 import org.schabi.newpipe.util.OnClickGesture
 import org.schabi.newpipe.util.ServiceHelper
 import org.schabi.newpipe.util.ThemeHelper.getGridSpanCountChannels
 import org.schabi.newpipe.util.external_communication.ShareUtils
+import org.schabi.newpipe.util.image.ImageStrategy
 
 class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
     private var _binding: FragmentSubscriptionBinding? = null
@@ -69,6 +73,10 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
     private val subscriptionsSection = Section()
     private val liveSection = Section()
     private val recommendedSection = Section()
+    private val upcomingSection = Section()
+
+    @Volatile
+    private var fetchingRecommendedAvatars = false
 
     @State
     @JvmField
@@ -112,17 +120,26 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
             val live = runCatching {
                 NewPipeDatabase.getInstance(appContext).feedDAO().getLiveStreams()
             }.getOrDefault(emptyList())
+            val avatarPrefs = appContext.getSharedPreferences(
+                RECOMMENDED_AVATARS_PREFS,
+                Context.MODE_PRIVATE
+            )
             activity?.runOnUiThread {
                 if (_binding == null) return@runOnUiThread
-                recommendedSection.update(
-                    recommended.map {
-                        ChannelItem(
-                            ChannelInfoItem(it.serviceId, it.url, it.name),
-                            -1L,
-                            ChannelItem.ItemVersion.MINI,
-                            listenerRecommendedItem,
-                            getString(R.string.recommended_watched_count, it.plays)
-                        )
+                recommendedSection.update(recommendedItems(recommended, avatarPrefs))
+                upcomingSection.update(
+                    org.schabi.newpipe.util.UpcomingStreams.list(appContext).take(5).map { upcoming ->
+                        UpcomingItem(upcoming) {
+                            NavigationHelper.openVideoDetailFragment(
+                                requireContext(),
+                                fm,
+                                upcoming.serviceId,
+                                upcoming.url,
+                                upcoming.title,
+                                null,
+                                false
+                            )
+                        }
                     }
                 )
                 liveSection.update(
@@ -137,7 +154,83 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
                 ChannelItem.newUploaderUrls = urls
                 activity?.runOnUiThread { groupAdapter.notifyDataSetChanged() }
             }
+            fetchMissingRecommendedAvatars(recommended, avatarPrefs)
+            fetchMissingSubscriptionAvatars(appContext)
         }.start()
+    }
+
+    /** Recommended channels with their saved avatar (if we have fetched it already). */
+    private fun recommendedItems(
+        recommended: List<RecommendedChannel>,
+        avatarPrefs: android.content.SharedPreferences
+    ): List<ChannelItem> = recommended.map {
+        val info = ChannelInfoItem(it.serviceId, it.url, it.name)
+        avatarPrefs.getString(it.url, null)?.let { saved ->
+            info.thumbnails = ImageStrategy.dbUrlToImageList(saved)
+        }
+        ChannelItem(
+            info,
+            -1L,
+            ChannelItem.ItemVersion.MINI,
+            listenerRecommendedItem,
+            getString(R.string.recommended_watched_count, it.plays)
+        )
+    }
+
+    /**
+     * The watch history has no channel pictures, so a recommended channel showed the grey
+     * placeholder. Fetch each missing avatar once, keep it on the device, and refresh the list
+     * as they arrive. Runs on a background thread; channels that fail are retried next time the
+     * screen is opened.
+     */
+    private fun fetchMissingRecommendedAvatars(
+        recommended: List<RecommendedChannel>,
+        avatarPrefs: android.content.SharedPreferences
+    ) {
+        if (fetchingRecommendedAvatars) return
+        fetchingRecommendedAvatars = true
+        try {
+            for (channel in recommended) {
+                if (avatarPrefs.contains(channel.url)) continue
+                val saved = runCatching {
+                    ExtractorHelper.getChannelInfo(channel.serviceId, channel.url, false)
+                        .blockingGet().avatars
+                }.getOrNull()?.takeIf { it.isNotEmpty() }
+                    ?.let { ImageStrategy.imageListToDbUrl(it) } ?: continue
+                avatarPrefs.edit().putString(channel.url, saved).apply()
+                activity?.runOnUiThread {
+                    if (_binding != null) {
+                        recommendedSection.update(recommendedItems(recommended, avatarPrefs))
+                    }
+                }
+            }
+        } finally {
+            fetchingRecommendedAvatars = false
+        }
+    }
+
+    /**
+     * Imported subscriptions, and ones only ever refreshed from the RSS feed, have no picture.
+     * Fetch each missing one and save it with the subscription; the list updates by itself.
+     * Runs on a background thread, at most once per channel while the app is running.
+     */
+    private fun fetchMissingSubscriptionAvatars(appContext: Context) {
+        val manager = SubscriptionManager(appContext)
+        val missing = runCatching { manager.subscriptions().blockingFirst() }
+            .getOrDefault(emptyList())
+            .filter { it.avatarUrl.isNullOrEmpty() }
+        for (subscription in missing) {
+            val url = subscription.url ?: continue
+            if (!avatarTried.add(url)) continue
+            runCatching {
+                val info = ExtractorHelper
+                    .getChannelInfo(subscription.serviceId, url, false)
+                    .blockingGet()
+                if (info.avatars.isNotEmpty()) {
+                    manager.updateChannelInfo(info).blockingAwait()
+                }
+            }
+        }
     }
 
     override fun onPause() {
@@ -334,6 +427,11 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
         }
 
         // Live now: streams from subscribed channels that are live right now.
+        // Upcoming: scheduled streams, which are kept out of the feed until they are live.
+        upcomingSection.setHeader(Header(getString(R.string.upcoming_header)))
+        upcomingSection.setHideWhenEmpty(true)
+        groupAdapter.add(upcomingSection)
+
         liveSection.setHideWhenEmpty(true)
         groupAdapter.add(Section(Header(getString(R.string.duration_live)), listOf(liveSection)))
         liveSection.setHideWhenEmpty(true)
@@ -509,5 +607,9 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
     companion object {
         val JSON_MIME_TYPE = MimeTypeMap.getSingleton()
             .getMimeTypeFromExtension("json") ?: "application/octet-stream"
+
+        private val avatarTried = java.util.Collections.synchronizedSet(HashSet<String>())
+
+        private const val RECOMMENDED_AVATARS_PREFS = "recommended_channel_avatars"
     }
 }

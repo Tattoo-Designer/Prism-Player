@@ -207,6 +207,17 @@ abstract class FeedDAO {
     )
     abstract fun unlinkOldLivestreams(subscriptionId: Long)
 
+    /** Takes one stream out of every feed (a scheduled stream that is not live yet). */
+    @Query(
+        """
+        DELETE FROM feed
+        WHERE feed.stream_id IN (
+            SELECT s.uid FROM streams s WHERE s.service_id = :serviceId AND s.url = :url
+        )
+        """
+    )
+    abstract fun unlinkStream(serviceId: Int, url: String)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract fun insert(feedEntity: FeedEntity)
 

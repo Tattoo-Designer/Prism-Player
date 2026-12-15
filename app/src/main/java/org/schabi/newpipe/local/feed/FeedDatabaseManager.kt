@@ -92,6 +92,9 @@ class FeedDatabaseManager(private val context: Context) {
     /** The stream type stored for this stream, or null when it is not in the database yet. */
     fun knownStreamType(stream: StreamInfoItem) = streamTable.getStreamType(stream.serviceId, stream.url)
 
+    /** Hides a scheduled stream from the feed until it is live. Call off the main thread. */
+    fun unlinkStream(serviceId: Int, url: String) = feedTable.unlinkStream(serviceId, url)
+
     fun doesStreamExist(stream: StreamInfoItem): Boolean {
         return streamTable.exists(stream.serviceId, stream.url)
     }
