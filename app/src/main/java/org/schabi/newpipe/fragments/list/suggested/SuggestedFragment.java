@@ -274,11 +274,16 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         final java.util.Random random = new java.util.Random();
         final List<StreamStatisticsEntry> older = new ArrayList<>(
                 history.subList(Math.min(recentN, history.size()), history.size()));
-        older.sort((x, y) -> Double.compare(
-                -weight.getOrDefault(String.valueOf(x.getStreamEntity().getUploaderUrl()), 1)
-                        * (0.4 + random.nextDouble()),
-                -weight.getOrDefault(String.valueOf(y.getStreamEntity().getUploaderUrl()), 1)
-                        * (0.4 + random.nextDouble())));
+        // Random keys are drawn once per entry: a comparator that rolls dice on every call is
+        // inconsistent and makes TimSort throw "Comparison method violates its general contract".
+        final java.util.Map<StreamStatisticsEntry, Double> olderKey =
+                new java.util.IdentityHashMap<>();
+        for (final StreamStatisticsEntry entry : older) {
+            olderKey.put(entry, -weight.getOrDefault(
+                    String.valueOf(entry.getStreamEntity().getUploaderUrl()), 1)
+                    * (0.4 + random.nextDouble()));
+        }
+        older.sort((x, y) -> Double.compare(olderKey.get(x), olderKey.get(y)));
         int olderPicked = 0;
         for (final StreamStatisticsEntry entry : older) {
             if (olderPicked >= olderN) {
