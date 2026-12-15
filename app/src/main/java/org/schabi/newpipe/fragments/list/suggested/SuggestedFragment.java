@@ -49,6 +49,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 
@@ -81,6 +82,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     private SwipeRefreshLayout swipeRefresh;
     private HomeHeader header;
     // The big card at the top of Home and the "Continue watching" row; kept apart from the list.
+    private static final int HOME_SHORTS = 6;
+
     private static volatile StreamInfoItem hero;
     private static volatile List<HomeHeader.Resume> resumeEntries = new ArrayList<>();
     private static volatile SuggestedInfo cache;
@@ -142,6 +145,56 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         } catch (final Exception ignored) {
             // This service has no live page; the chip does nothing.
         }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        loadShorts();
+    }
+
+    /**
+     * Fills the Shorts row of the header: the saved list at once, then a refreshed one. It is
+     * shown only while Shorts are hidden from the video lists.
+     */
+    private void loadShorts() {
+        if (header == null) {
+            return;
+        }
+        final Context app = requireContext().getApplicationContext();
+        if (!org.schabi.newpipe.util.ShortsFilter.isHidden(app)) {
+            header.setShorts(Collections.emptyList(), this::openShorts);
+            return;
+        }
+        final HomeHeader target = header;
+        showShorts(target, org.schabi.newpipe.util.ShortsStore.loadSaved(app));
+        Schedulers.io().scheduleDirect(() -> {
+            final List<org.schabi.newpipe.util.ShortsStore.Item> found;
+            try {
+                found = org.schabi.newpipe.util.ShortsStore.refresh(app);
+            } catch (final Exception e) {
+                android.util.Log.w("PrismHome", "Could not load the Shorts", e);
+                return;
+            }
+            AndroidSchedulers.mainThread().scheduleDirect(() -> {
+                if (header == target && isAdded()) {
+                    showShorts(target, found);
+                    if (!found.isEmpty()) {
+                        org.schabi.newpipe.fragments.ShortsFragment.warmUp(app);
+                    }
+                }
+            });
+        });
+    }
+
+    private void showShorts(final HomeHeader target,
+                            final List<org.schabi.newpipe.util.ShortsStore.Item> shorts) {
+        target.setShorts(shorts.subList(0, Math.min(HOME_SHORTS, shorts.size())),
+                this::openShorts);
+    }
+
+    private void openShorts(final String url) {
+        NavigationHelper.openShorts(getFM(), url);
     }
 
     @Override

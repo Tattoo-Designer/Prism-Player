@@ -19,6 +19,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.util.Feedback;
 import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.NavigationHelper;
+import org.schabi.newpipe.util.ShortsStore;
 import org.schabi.newpipe.util.V2Ui;
 import org.schabi.newpipe.util.image.CoilHelper;
 
@@ -51,12 +52,20 @@ final class HomeHeader {
         void open(StreamInfoItem item);
     }
 
+    interface OnOpenShorts {
+        /** @param url the tapped Short, or null to start at the beginning */
+        void open(String url);
+    }
+
     private final Context context;
     private final OnOpen onOpen;
     private final LinearLayout root;
     private final LinearLayout heroBox;
     private final LinearLayout continueBox;
     private final LinearLayout continueRow;
+    private final LinearLayout shortsBox;
+    private final LinearLayout shortsRow;
+    private OnOpenShorts onOpenShorts;
     private final TextView[] chips;
 
     HomeHeader(@NonNull final Context context, final String[] filterLabels,
@@ -130,6 +139,29 @@ final class HomeHeader {
         continueScroll.addView(continueRow);
         continueBox.addView(continueScroll, V2Ui.matchWrap());
         root.addView(continueBox, V2Ui.matchWrap());
+
+        shortsBox = new LinearLayout(context);
+        shortsBox.setOrientation(LinearLayout.VERTICAL);
+        shortsBox.setVisibility(View.GONE);
+        final LinearLayout shortsHeader = new LinearLayout(context);
+        shortsHeader.setOrientation(LinearLayout.HORIZONTAL);
+        shortsHeader.setGravity(Gravity.CENTER_VERTICAL);
+        shortsHeader.addView(V2Ui.heading(context, "Shorts", 18), new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        shortsHeader.addView(V2Ui.body(context, "See all", 13, R.color.v2_accent));
+        shortsHeader.setOnClickListener(v -> {
+            Feedback.tap(v);
+            onOpenShorts.open(null);
+        });
+        shortsBox.addView(shortsHeader, V2Ui.matchWrap());
+        V2Ui.margins(shortsHeader, 0, 22, 0, 10);
+        final HorizontalScrollView shortsScroll = new HorizontalScrollView(context);
+        shortsScroll.setHorizontalScrollBarEnabled(false);
+        shortsRow = new LinearLayout(context);
+        shortsRow.setOrientation(LinearLayout.HORIZONTAL);
+        shortsScroll.addView(shortsRow);
+        shortsBox.addView(shortsScroll, V2Ui.matchWrap());
+        root.addView(shortsBox, V2Ui.matchWrap());
 
         final TextView feedTitle = V2Ui.heading(context, "Fresh for you", 18);
         root.addView(feedTitle, V2Ui.matchWrap());
@@ -250,6 +282,29 @@ final class HomeHeader {
             Feedback.tap(v);
             onOpen.open(item);
         });
+    }
+
+    /** The Shorts row; an empty list hides it. */
+    void setShorts(final List<ShortsStore.Item> shorts, final OnOpenShorts open) {
+        onOpenShorts = open;
+        shortsRow.removeAllViews();
+        shortsBox.setVisibility(shorts.isEmpty() ? View.GONE : View.VISIBLE);
+        for (final ShortsStore.Item item : shorts) {
+            final ImageView image = new ImageView(context);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setBackgroundColor(V2Ui.color(context, R.color.v2_surface_high));
+            image.setContentDescription(item.title);
+            round(image, 14);
+            CoilHelper.INSTANCE.loadThumbnail(image, item.thumbnailUrl);
+            image.setOnClickListener(v -> {
+                Feedback.tap(v);
+                open.open(item.url);
+            });
+            final LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    V2Ui.dp(context, 108), V2Ui.dp(context, 192));
+            params.setMarginEnd(V2Ui.dp(context, 10));
+            shortsRow.addView(image, params);
+        }
     }
 
     void setResume(final List<Resume> entries) {
