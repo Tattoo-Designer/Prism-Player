@@ -2,6 +2,7 @@ package org.schabi.newpipe.local.feed.service
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
 import androidx.preference.PreferenceManager
 import androidx.room3.withWriteTransaction
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
@@ -24,6 +25,7 @@ import org.schabi.newpipe.database.subscription.SubscriptionEntity
 import org.schabi.newpipe.extractor.Info
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.feed.FeedInfo
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
@@ -167,19 +169,25 @@ class FeedLoadManager(private val context: Context) {
      */
     private fun markLiveStreams(items: List<StreamInfoItem>): List<StreamInfoItem> {
         val cutoff = OffsetDateTime.now(ZoneOffset.UTC).minusHours(LIVE_CHECK_WINDOW_HOURS)
-        var checks = 0
-        return items.map { item ->
+        // Scheduled streams (waiting rooms) show up in the feed with no views, so look at those
+        // first; they must not be listed as normal videos until they are live.
+        val toCheck = items.filter { item ->
             val date = item.uploadDate?.offsetDateTime()
-            if (date == null || date.isBefore(cutoff) || checks >= LIVE_CHECKS_PER_CHANNEL ||
-                item.streamType != StreamType.VIDEO_STREAM
-            ) {
-                return@map item
+            date != null && !date.isBefore(cutoff) && item.streamType == StreamType.VIDEO_STREAM
+        }.sortedBy { if (it.viewCount <= 0) 0 else 1 }.take(LIVE_CHECKS_PER_CHANNEL)
+        return items.mapNotNull { item ->
+            if (toCheck.none { it === item }) {
+                return@mapNotNull item
             }
-            checks++
             try {
                 val info = StreamInfo.getInfo(NewPipe.getService(item.serviceId), item.url)
+                if (isNotStartedYet(info, item)) {
+                    Log.d(TAG, "Scheduled, hidden until it is live: ${item.name}")
+                    feedDatabaseManager.unlinkStream(item.serviceId, item.url)
+                    return@mapNotNull null
+                }
                 if (!StreamTypeUtil.isLiveStream(info.streamType)) {
-                    return@map item
+                    return@mapNotNull item
                 }
                 StreamInfoItem(item.serviceId, item.url, item.name, info.streamType).also {
                     it.thumbnails = item.thumbnails
@@ -189,10 +197,32 @@ class FeedLoadManager(private val context: Context) {
                     it.isUploaderVerified = item.isUploaderVerified
                     it.viewCount = info.viewCount
                 }
+            } catch (e: ContentNotAvailableException) {
+                if (looksScheduled(e, item)) {
+                    Log.d(TAG, "Scheduled (${e.message}), hidden until it is live: ${item.name}")
+                    feedDatabaseManager.unlinkStream(item.serviceId, item.url)
+                    null
+                } else {
+                    item
+                }
             } catch (e: Exception) {
                 item
             }
         }
+    }
+
+    /** A lookup that worked but has nothing to play and no views yet: a scheduled stream. */
+    private fun isNotStartedYet(info: StreamInfo, item: StreamInfoItem): Boolean {
+        return item.viewCount == 0L && !StreamTypeUtil.isLiveStream(info.streamType) &&
+            info.videoStreams.isEmpty() && info.videoOnlyStreams.isEmpty() &&
+            info.audioStreams.isEmpty() && info.hlsUrl.isNullOrEmpty() &&
+            info.dashMpdUrl.isNullOrEmpty()
+    }
+
+    /** YouTube refuses a scheduled stream with a "will begin in ..." or "Premieres in ..." text. */
+    private fun looksScheduled(e: ContentNotAvailableException, item: StreamInfoItem): Boolean {
+        val text = e.message.orEmpty().lowercase()
+        return SCHEDULED_HINTS.any { text.contains(it) } || item.viewCount == 0L
     }
 
     private fun loadStreams(
@@ -385,6 +415,10 @@ class FeedLoadManager(private val context: Context) {
     }
 
     companion object {
+        private const val TAG = "PrismFeed"
+
+        private val SCHEDULED_HINTS =
+            listOf("will begin", "premiere", "scheduled", "upcoming", "waiting")
 
         /**
          * Constant used to check for updates of subscriptions with [NotificationMode.ENABLED].
