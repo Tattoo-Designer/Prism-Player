@@ -25,6 +25,8 @@ import org.schabi.newpipe.database.subscription.SubscriptionEntity
 import org.schabi.newpipe.extractor.Info
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
 import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException
 import org.schabi.newpipe.extractor.feed.FeedInfo
 import org.schabi.newpipe.extractor.stream.StreamInfo
@@ -169,11 +171,15 @@ class FeedLoadManager(private val context: Context) {
      */
     private fun markLiveStreams(items: List<StreamInfoItem>): List<StreamInfoItem> {
         val cutoff = OffsetDateTime.now(ZoneOffset.UTC).minusHours(LIVE_CHECK_WINDOW_HOURS)
+        // A waiting room can be created days before it starts, so unwatched-by-anyone entries are
+        // looked at for longer.
+        val noViewsCutoff = OffsetDateTime.now(ZoneOffset.UTC).minusDays(NO_VIEWS_CHECK_WINDOW_DAYS)
         // Scheduled streams (waiting rooms) show up in the feed with no views, so look at those
         // first; they must not be listed as normal videos until they are live.
         val toCheck = items.filter { item ->
             val date = item.uploadDate?.offsetDateTime()
-            date != null && !date.isBefore(cutoff) && item.streamType == StreamType.VIDEO_STREAM
+            date != null && item.streamType == StreamType.VIDEO_STREAM &&
+                (!date.isBefore(cutoff) || item.viewCount == 0L && !date.isBefore(noViewsCutoff))
         }.sortedBy { if (it.viewCount <= 0) 0 else 1 }.take(LIVE_CHECKS_PER_CHANNEL)
         return items.mapNotNull { item ->
             if (toCheck.none { it === item }) {
@@ -209,6 +215,49 @@ class FeedLoadManager(private val context: Context) {
                 item
             }
         }
+    }
+
+    /**
+     * A 24/7 stream was published long ago, and may not be in the RSS feed at all, so ask the
+     * channel's Live tab for what is on air. A channel with nothing live is asked again only after
+     * [LIVE_TAB_INTERVAL_MILLIS], to keep the number of requests low.
+     */
+    private fun addLiveTabStreams(
+        subscription: SubscriptionEntity,
+        items: List<StreamInfoItem>
+    ): List<StreamInfoItem> {
+        val url = subscription.url
+        if (subscription.serviceId != ServiceList.YouTube.serviceId || url == null) {
+            return items
+        }
+        // The saved value is the time of the last check, negated when something was live.
+        val prefs = context.getSharedPreferences(LIVE_TAB_PREFS, Context.MODE_PRIVATE)
+        val last = prefs.getLong(url, 0L)
+        val now = System.currentTimeMillis()
+        if (last > 0 && now - last < LIVE_TAB_INTERVAL_MILLIS) {
+            return items
+        }
+        val live = try {
+            val service = ServiceList.YouTube
+            val id = service.channelLHFactory.fromUrl(url).id
+            val tab = service.channelTabLHFactory
+                .fromQuery(id, listOf(ChannelTabs.LIVESTREAMS), "")
+            ChannelTabInfo.getInfo(service, tab).relatedItems
+                .filterIsInstance<StreamInfoItem>()
+                .filter { StreamTypeUtil.isLiveStream(it.streamType) }
+        } catch (e: Exception) {
+            Log.d(TAG, "No Live tab for ${subscription.name}: ${e.message}")
+            prefs.edit().putLong(url, now).apply()
+            return items
+        }
+        prefs.edit().putLong(url, if (live.isEmpty()) now else -now).apply()
+        live.forEach {
+            Log.d(TAG, "Live now: ${it.name}")
+            if (it.uploaderName.isNullOrEmpty()) it.uploaderName = subscription.name
+            if (it.uploaderUrl.isNullOrEmpty()) it.uploaderUrl = url
+        }
+        val liveUrls = live.map { it.url }.toSet()
+        return items.filterNot { it.url in liveUrls } + live
     }
 
     /** A lookup that worked but has nothing to play and no views yet: a scheduled stream. */
@@ -252,7 +301,10 @@ class FeedLoadManager(private val context: Context) {
                         val feedInfo = FeedInfo.getInfo(feedExtractor)
                         errors.addAll(feedInfo.errors)
                         originalInfo = feedInfo
-                        streams = markLiveStreams(feedInfo.relatedItems)
+                        streams = addLiveTabStreams(
+                            subscriptionEntity,
+                            markLiveStreams(feedInfo.relatedItems)
+                        )
                     }
             }
 
@@ -437,6 +489,9 @@ class FeedLoadManager(private val context: Context) {
         private const val BATCH_SIZE = 50
         private const val LIVE_CHECK_WINDOW_HOURS = 36L
         private const val LIVE_CHECKS_PER_CHANNEL = 3
+        private const val NO_VIEWS_CHECK_WINDOW_DAYS = 14L
+        private const val LIVE_TAB_PREFS = "live_tab_checks"
+        private const val LIVE_TAB_INTERVAL_MILLIS = 2 * 60 * 60 * 1000L
 
         /**
          * Wait a random delay in this range once every [BATCH_SIZE] YouTube extractions to avoid
