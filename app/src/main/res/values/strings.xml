@@ -936,4 +936,9 @@
     <string name="recommended_channels">Recommended channels</string>
     <string name="recommended_channels_hint">Channels you watch often but haven’t followed</string>
     <string name="recommended_watched_count">Watched %1$d videos</string>
+    <string name="interests_tap_to_remove">tap to remove</string>
+    <string name="interests_remove">Remove</string>
+    <string name="interests_remove_confirm">Remove \"%1$s\" from your interests?</string>
+    <string name="scheduled_stream_not_started">Not started yet. %1$s</string>
+    <string name="upcoming_header">Upcoming</string>
 </resources>

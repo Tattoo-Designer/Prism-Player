@@ -257,6 +257,13 @@ class ErrorInfo private constructor(
                         YOUTUBE_IP_BAN_FAQ_URL
                     )
 
+                // Prism: a scheduled stream says when it starts, so show that
+                throwable is ContentNotAvailableException && scheduledReason(throwable) != null ->
+                    ErrorMessage(
+                        R.string.scheduled_stream_not_started,
+                        scheduledReason(throwable)!!
+                    )
+
                 throwable is ContentNotAvailableException ->
                     ErrorMessage(R.string.content_not_available)
 
@@ -309,7 +316,8 @@ class ErrorInfo private constructor(
 
                 // if the service explicitly said that content is not available (e.g. age
                 // restrictions, video deleted, etc.), there is no use in letting users report it
-                is ContentNotAvailableException -> !isContentSurelyNotAvailable(throwable)
+                is ContentNotAvailableException -> scheduledReason(throwable) == null &&
+                    !isContentSurelyNotAvailable(throwable)
 
                 // we know the content is not supported, no need to let the user report it
                 is ContentNotSupportedException -> false
@@ -336,6 +344,15 @@ class ErrorInfo private constructor(
                 // button will be shown only if a way to perform the retry is implemented)
                 else -> true
             }
+        }
+
+        /** YouTube's own words for a stream that has not started, or null for anything else. */
+        fun scheduledReason(e: Throwable): String? {
+            val message = e.message ?: return null
+            if (!message.contains("LIVE_STREAM_OFFLINE")) {
+                return null
+            }
+            return message.substringAfter('"', "").substringBeforeLast('"').ifBlank { null }
         }
 
         /**

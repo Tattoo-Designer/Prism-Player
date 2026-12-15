@@ -57,8 +57,23 @@ public class InterestsFragment extends BasePreferenceFragment {
         }
         int rank = 1;
         for (final Map.Entry<String, Double> e : top.entrySet()) {
-            screen.addPreference(row(rank++ + ". " + e.getKey(),
-                    String.format(Locale.getDefault(), "Score %.2f", e.getValue())));
+            final String topic = e.getKey();
+            final Preference item = row(rank++ + ". " + topic, String.format(Locale.getDefault(),
+                    "Score %.2f \u00b7 %s", e.getValue(),
+                    getString(R.string.interests_tap_to_remove)));
+            item.setSelectable(true);
+            item.setOnPreferenceClickListener(p -> {
+                new AlertDialog.Builder(requireContext())
+                        .setMessage(getString(R.string.interests_remove_confirm, topic))
+                        .setPositiveButton(R.string.interests_remove, (d, w) -> {
+                            InterestStore.get(requireContext()).removeTopic(topic);
+                            fill();
+                        })
+                        .setNegativeButton(R.string.cancel, null)
+                        .show();
+                return true;
+            });
+            screen.addPreference(item);
         }
     }
 

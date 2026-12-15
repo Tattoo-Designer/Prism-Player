@@ -264,14 +264,30 @@ public final class PlayerHelper {
 
     @AutoplayType
     public static int getAutoplayType(@NonNull final Context context) {
+        // Prism: up to 0.29.15 "Only on Wi-Fi" (the stored default) played on any network, so
+        // move it to "Always" once. Choosing it again now really means Wi-Fi only.
+        final SharedPreferences preferences = getPreferences(context);
+        if (!preferences.getBoolean("prism_autoplay_migrated", false)) {
+            final SharedPreferences.Editor editor = preferences.edit()
+                    .putBoolean("prism_autoplay_migrated", true);
+            if (context.getString(R.string.autoplay_wifi_key).equals(preferences.getString(
+                    context.getString(R.string.autoplay_key),
+                    context.getString(R.string.autoplay_wifi_key)))) {
+                editor.putString(context.getString(R.string.autoplay_key),
+                        context.getString(R.string.autoplay_always_key));
+            }
+            editor.apply();
+        }
         final String type = getPreferences(context).getString(
                 context.getString(R.string.autoplay_key), "");
         if (type.equals(context.getString(R.string.autoplay_always_key))) {
             return AUTOPLAY_TYPE_ALWAYS;
         } else if (type.equals(context.getString(R.string.autoplay_never_key))) {
             return AUTOPLAY_TYPE_NEVER;
+        } else if (type.equals(context.getString(R.string.autoplay_wifi_key))) {
+            return AUTOPLAY_TYPE_WIFI;
         } else {
-            return AUTOPLAY_TYPE_WIFI; // default
+            return AUTOPLAY_TYPE_ALWAYS; // default
         }
     }
 
@@ -280,9 +296,7 @@ public final class PlayerHelper {
             case PlayerHelper.AutoplayType.AUTOPLAY_TYPE_NEVER:
                 return false;
             case PlayerHelper.AutoplayType.AUTOPLAY_TYPE_WIFI:
-                // Prism: a tap on a video is an explicit "play", so it must not need a second
-                // tap on mobile data either; only "Never" keeps the player from starting.
-                return true;
+                return !org.schabi.newpipe.util.ListHelper.isMeteredNetwork(context);
             case PlayerHelper.AutoplayType.AUTOPLAY_TYPE_ALWAYS:
             default:
                 return true;

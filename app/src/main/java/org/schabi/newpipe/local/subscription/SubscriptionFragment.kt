@@ -48,6 +48,7 @@ import org.schabi.newpipe.local.subscription.item.FeedGroupCarouselItem
 import org.schabi.newpipe.local.subscription.item.GroupsHeader
 import org.schabi.newpipe.local.subscription.item.Header
 import org.schabi.newpipe.local.subscription.item.ImportSubscriptionsHintPlaceholderItem
+import org.schabi.newpipe.local.subscription.item.UpcomingItem
 import org.schabi.newpipe.util.ExtractorHelper
 import org.schabi.newpipe.util.NavigationHelper
 import org.schabi.newpipe.util.OnClickGesture
@@ -72,6 +73,7 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
     private val subscriptionsSection = Section()
     private val liveSection = Section()
     private val recommendedSection = Section()
+    private val upcomingSection = Section()
 
     @Volatile
     private var fetchingRecommendedAvatars = false
@@ -125,6 +127,21 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
             activity?.runOnUiThread {
                 if (_binding == null) return@runOnUiThread
                 recommendedSection.update(recommendedItems(recommended, avatarPrefs))
+                upcomingSection.update(
+                    org.schabi.newpipe.util.UpcomingStreams.list(appContext).take(5).map { upcoming ->
+                        UpcomingItem(upcoming) {
+                            NavigationHelper.openVideoDetailFragment(
+                                requireContext(),
+                                fm,
+                                upcoming.serviceId,
+                                upcoming.url,
+                                upcoming.title,
+                                null,
+                                false
+                            )
+                        }
+                    }
+                )
                 liveSection.update(
                     live.map {
                         org.schabi.newpipe.local.feed.item.StreamItem(
@@ -138,6 +155,7 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
                 activity?.runOnUiThread { groupAdapter.notifyDataSetChanged() }
             }
             fetchMissingRecommendedAvatars(recommended, avatarPrefs)
+            fetchMissingSubscriptionAvatars(appContext)
         }.start()
     }
 
@@ -188,6 +206,30 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
             }
         } finally {
             fetchingRecommendedAvatars = false
+        }
+    }
+
+    /**
+     * Imported subscriptions, and ones only ever refreshed from the RSS feed, have no picture.
+     * Fetch each missing one and save it with the subscription; the list updates by itself.
+     * Runs on a background thread, at most once per channel while the app is running.
+     */
+    private fun fetchMissingSubscriptionAvatars(appContext: Context) {
+        val manager = SubscriptionManager(appContext)
+        val missing = runCatching { manager.subscriptions().blockingFirst() }
+            .getOrDefault(emptyList())
+            .filter { it.avatarUrl.isNullOrEmpty() }
+        for (subscription in missing) {
+            val url = subscription.url ?: continue
+            if (!avatarTried.add(url)) continue
+            runCatching {
+                val info = ExtractorHelper
+                    .getChannelInfo(subscription.serviceId, url, false)
+                    .blockingGet()
+                if (info.avatars.isNotEmpty()) {
+                    manager.updateChannelInfo(info).blockingAwait()
+                }
+            }
         }
     }
 
@@ -385,6 +427,11 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
         }
 
         // Live now: streams from subscribed channels that are live right now.
+        // Upcoming: scheduled streams, which are kept out of the feed until they are live.
+        upcomingSection.setHeader(Header(getString(R.string.upcoming_header)))
+        upcomingSection.setHideWhenEmpty(true)
+        groupAdapter.add(upcomingSection)
+
         liveSection.setHideWhenEmpty(true)
         groupAdapter.add(Section(Header(getString(R.string.duration_live)), listOf(liveSection)))
         liveSection.setHideWhenEmpty(true)
@@ -560,6 +607,8 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
     companion object {
         val JSON_MIME_TYPE = MimeTypeMap.getSingleton()
             .getMimeTypeFromExtension("json") ?: "application/octet-stream"
+
+        private val avatarTried = java.util.Collections.synchronizedSet(HashSet<String>())
 
         private const val RECOMMENDED_AVATARS_PREFS = "recommended_channel_avatars"
     }

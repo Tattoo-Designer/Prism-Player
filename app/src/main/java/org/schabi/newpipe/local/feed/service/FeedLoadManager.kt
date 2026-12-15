@@ -40,6 +40,7 @@ import org.schabi.newpipe.util.ExtractorHelper.getChannelInfo
 import org.schabi.newpipe.util.ExtractorHelper.getChannelTab
 import org.schabi.newpipe.util.ExtractorHelper.getMoreChannelTabItems
 import org.schabi.newpipe.util.StreamTypeUtil
+import org.schabi.newpipe.util.UpcomingStreams
 
 class FeedLoadManager(private val context: Context) {
 
@@ -190,8 +191,10 @@ class FeedLoadManager(private val context: Context) {
                 if (isNotStartedYet(info, item)) {
                     Log.d(TAG, "Scheduled, hidden until it is live: ${item.name}")
                     feedDatabaseManager.unlinkStream(item.serviceId, item.url)
+                    UpcomingStreams.add(context, item, startFromMessage(null))
                     return@mapNotNull null
                 }
+                UpcomingStreams.remove(context, item.url)
                 if (!StreamTypeUtil.isLiveStream(info.streamType)) {
                     return@mapNotNull item
                 }
@@ -207,6 +210,7 @@ class FeedLoadManager(private val context: Context) {
                 if (looksScheduled(e, item)) {
                     Log.d(TAG, "Scheduled (${e.message}), hidden until it is live: ${item.name}")
                     feedDatabaseManager.unlinkStream(item.serviceId, item.url)
+                    UpcomingStreams.add(context, item, startFromMessage(e.message))
                     null
                 } else {
                     item
@@ -237,13 +241,23 @@ class FeedLoadManager(private val context: Context) {
         if (last > 0 && now - last < LIVE_TAB_INTERVAL_MILLIS) {
             return items
         }
+        val now2 = OffsetDateTime.now(ZoneOffset.UTC)
         val live = try {
             val service = ServiceList.YouTube
             val id = service.channelLHFactory.fromUrl(url).id
             val tab = service.channelTabLHFactory
                 .fromQuery(id, listOf(ChannelTabs.LIVESTREAMS), "")
-            ChannelTabInfo.getInfo(service, tab).relatedItems
+            val entries = ChannelTabInfo.getInfo(service, tab).relatedItems
                 .filterIsInstance<StreamInfoItem>()
+            // Entries dated in the future are scheduled: they carry the exact start time.
+            entries.forEach {
+                val start = it.uploadDate?.offsetDateTime()
+                if (start != null && start.isAfter(now2)) {
+                    if (it.uploaderName.isNullOrEmpty()) it.uploaderName = subscription.name
+                    UpcomingStreams.add(context, it, start.toInstant().toEpochMilli())
+                }
+            }
+            entries
                 .filter { StreamTypeUtil.isLiveStream(it.streamType) }
         } catch (e: Exception) {
             Log.d(TAG, "No Live tab for ${subscription.name}: ${e.message}")
@@ -253,11 +267,23 @@ class FeedLoadManager(private val context: Context) {
         prefs.edit().putLong(url, if (live.isEmpty()) now else -now).apply()
         live.forEach {
             Log.d(TAG, "Live now: ${it.name}")
+            UpcomingStreams.remove(context, it.url)
             if (it.uploaderName.isNullOrEmpty()) it.uploaderName = subscription.name
             if (it.uploaderUrl.isNullOrEmpty()) it.uploaderUrl = url
         }
         val liveUrls = live.map { it.url }.toSet()
         return items.filterNot { it.url in liveUrls } + live
+    }
+
+    /** "This live event will begin in 13 hours." as a time, or 0 when it can not be told. */
+    private fun startFromMessage(message: String?): Long {
+        val match = Regex("in (\\d+) (minute|hour|day)").find(message.orEmpty()) ?: return 0L
+        val unit = when (match.groupValues[2]) {
+            "minute" -> 60_000L
+            "hour" -> 3_600_000L
+            else -> 86_400_000L
+        }
+        return System.currentTimeMillis() + match.groupValues[1].toLong() * unit
     }
 
     /** A lookup that worked but has nothing to play and no views yet: a scheduled stream. */
@@ -301,10 +327,15 @@ class FeedLoadManager(private val context: Context) {
                         val feedInfo = FeedInfo.getInfo(feedExtractor)
                         errors.addAll(feedInfo.errors)
                         originalInfo = feedInfo
-                        streams = addLiveTabStreams(
-                            subscriptionEntity,
-                            markLiveStreams(feedInfo.relatedItems)
-                        )
+                        val listed = markLiveStreams(feedInfo.relatedItems)
+                        if (listed.size < feedInfo.relatedItems.size) {
+                            // something is scheduled: ask the Live tab for its start time
+                            subscriptionEntity.url?.let {
+                                context.getSharedPreferences(LIVE_TAB_PREFS, Context.MODE_PRIVATE)
+                                    .edit().remove(it).apply()
+                            }
+                        }
+                        streams = addLiveTabStreams(subscriptionEntity, listed)
                     }
             }
 

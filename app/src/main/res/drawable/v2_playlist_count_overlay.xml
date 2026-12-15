@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The video count on a playlist thumbnail, rounded to match the thumbnail's right side -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/playlist_stream_count_background_color" />
+    <corners
+        android:topRightRadius="22dp"
+        android:bottomRightRadius="22dp" />
+</shape>

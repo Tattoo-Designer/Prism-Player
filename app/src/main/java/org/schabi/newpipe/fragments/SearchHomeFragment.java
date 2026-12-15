@@ -28,6 +28,9 @@ import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.stream.StreamStatisticsEntry;
 import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.extractor.StreamingService;
+import org.schabi.newpipe.extractor.ServiceList;
+import org.schabi.newpipe.extractor.services.peertube.PeertubeInstance;
+import org.schabi.newpipe.util.PeertubeHelper;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
 import org.schabi.newpipe.local.history.HistoryRecordManager;
 import org.schabi.newpipe.util.ExtractorHelper;
@@ -52,6 +55,7 @@ import io.reactivex.rxjava3.schedulers.Schedulers;
 public class SearchHomeFragment extends Fragment {
     private final CompositeDisposable disposables = new CompositeDisposable();
     private EditText field;
+    private TextView instanceChip;
     private LinearLayout content;
 
     @Nullable
@@ -134,6 +138,7 @@ public class SearchHomeFragment extends Fragment {
                 for (int j = 0; j < serviceChips.size(); j++) {
                     V2Ui.styleChip(serviceChips.get(j), services.get(j) == service);
                 }
+                updateInstanceChip();
                 refresh();
             });
             final LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
@@ -142,10 +147,57 @@ public class SearchHomeFragment extends Fragment {
             chips.addView(chip, params);
         }
 
+        // Which PeerTube server is searched; shown only while PeerTube is the source.
+        instanceChip = V2Ui.chip(context, "", false);
+        instanceChip.setOnClickListener(v -> {
+            Feedback.tap(v);
+            pickInstance();
+        });
+        root.addView(instanceChip, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, V2Ui.dp(context, 44)));
+        V2Ui.margins(instanceChip, 0, 8, 0, 0);
+        updateInstanceChip();
+
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         root.addView(content, V2Ui.matchWrap());
         return scroll;
+    }
+
+    private void updateInstanceChip() {
+        final boolean peertube = ServiceHelper.getSelectedServiceId(requireContext())
+                == ServiceList.PeerTube.getServiceId();
+        instanceChip.setVisibility(peertube ? View.VISIBLE : View.GONE);
+        if (peertube) {
+            instanceChip.setText("Instance: " + PeertubeHelper.getCurrentInstance().getName()
+                    + "  \u25be");
+        }
+    }
+
+    private void pickInstance() {
+        final List<PeertubeInstance> instances =
+                PeertubeHelper.getInstanceList(requireContext());
+        final String[] names = new String[instances.size()];
+        int current = 0;
+        for (int i = 0; i < names.length; i++) {
+            names[i] = instances.get(i).getName();
+            if (instances.get(i).getUrl()
+                    .equals(PeertubeHelper.getCurrentInstance().getUrl())) {
+                current = i;
+            }
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setTitle("PeerTube instance")
+                .setSingleChoiceItems(names, current, (dialog, which) -> {
+                    PeertubeHelper.selectInstance(instances.get(which), requireContext());
+                    dialog.dismiss();
+                    updateInstanceChip();
+                    refresh();
+                })
+                .setNeutralButton("Add or remove", (dialog, which) ->
+                        NavigationHelper.openSettings(requireContext()))
+                .setNegativeButton(R.string.cancel, null)
+                .show();
     }
 
     @Override

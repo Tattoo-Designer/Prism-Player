@@ -31,7 +31,7 @@
         android:layout_alignTop="@id/itemThumbnailView"
         android:layout_alignRight="@id/itemThumbnailView"
         android:layout_alignBottom="@id/itemThumbnailView"
-        android:background="@color/playlist_stream_count_background_color"
+        android:background="@drawable/v2_playlist_count_overlay"
         android:gravity="center"
         android:paddingTop="4dp"
         android:paddingBottom="6dp"
