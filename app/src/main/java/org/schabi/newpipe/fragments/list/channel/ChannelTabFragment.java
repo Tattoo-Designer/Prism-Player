@@ -29,6 +29,7 @@ import org.schabi.newpipe.player.playqueue.PlayQueue;
 import org.schabi.newpipe.util.ChannelTabHelper;
 import org.schabi.newpipe.util.ExtractorHelper;
 import org.schabi.newpipe.util.PlayButtonHelper;
+import org.schabi.newpipe.util.V2Ui;
 
 import java.util.List;
 import java.util.function.Supplier;
@@ -126,7 +127,12 @@ public class ChannelTabFragment extends BaseListInfoFragment<InfoItem, ChannelTa
             header.setOrientation(android.widget.LinearLayout.VERTICAL);
             header.setLayoutParams(new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            header.addView(createSortChips());
+            try {
+                header.addView(createSortChips());
+            } catch (final RuntimeException e) {
+                // The sort row is an extra: never take the channel page down with it.
+                android.util.Log.e(TAG, "Could not create the sort chips", e);
+            }
             header.addView(playlistControlBinding.getRoot());
             return () -> header;
         }
@@ -135,26 +141,33 @@ public class ChannelTabFragment extends BaseListInfoFragment<InfoItem, ChannelTa
 
     private View createSortChips() {
         final android.content.Context ctx = requireContext();
-        final float dp = ctx.getResources().getDisplayMetrics().density;
-        final com.google.android.material.chip.ChipGroup group =
-                new com.google.android.material.chip.ChipGroup(ctx);
-        group.setSingleSelection(true);
-        group.setSelectionRequired(true);
-        group.setPadding((int) (12 * dp), (int) (4 * dp), (int) (12 * dp), 0);
+        // Prism chips: Material's Chip needs a MaterialComponents theme, which the app
+        // does not use, so creating one here crashed every channel page.
+        final android.widget.LinearLayout row = new android.widget.LinearLayout(ctx);
+        row.setPadding(V2Ui.dp(ctx, 16), V2Ui.dp(ctx, 8), V2Ui.dp(ctx, 16), 0);
         final int[] labels = {R.string.sort_newest, R.string.sort_oldest,
                 R.string.sort_most_viewed};
+        final android.widget.TextView[] chips = new android.widget.TextView[labels.length];
         for (int mode = 0; mode < labels.length; mode++) {
-            final com.google.android.material.chip.Chip chip =
-                    new com.google.android.material.chip.Chip(ctx);
-            chip.setId(View.generateViewId());
-            chip.setText(labels[mode]);
-            chip.setCheckable(true);
-            chip.setChecked(mode == sortMode);
+            chips[mode] = V2Ui.chip(ctx, getString(labels[mode]), mode == sortMode);
             final int selected = mode;
-            chip.setOnClickListener(v -> setSortMode(selected));
-            group.addView(chip);
+            chips[mode].setOnClickListener(v -> {
+                for (int i = 0; i < chips.length; i++) {
+                    V2Ui.styleChip(chips[i], i == selected);
+                }
+                setSortMode(selected);
+            });
+            final android.widget.LinearLayout.LayoutParams params =
+                    new android.widget.LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, V2Ui.dp(ctx, 40));
+            params.setMarginEnd(V2Ui.dp(ctx, 8));
+            row.addView(chips[mode], params);
         }
-        return group;
+        final android.widget.HorizontalScrollView scroll =
+                new android.widget.HorizontalScrollView(ctx);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.addView(row);
+        return scroll;
     }
 
     private void setSortMode(final int mode) {
