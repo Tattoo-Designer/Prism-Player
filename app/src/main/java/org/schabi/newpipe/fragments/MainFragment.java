@@ -308,6 +308,10 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             org.schabi.newpipe.util.Feedback.tap(selectedTab.view);
         }
         updateTitleForTab(selectedTab.getPosition());
+        if (selectedTab.getPosition() < tabsList.size()
+                && tabsList.get(selectedTab.getPosition()) instanceof Tab.SuggestedTab) {
+            org.schabi.newpipe.fragments.list.suggested.SuggestedFragment.onHomeSelected();
+        }
     }
 
     @Override
@@ -317,6 +321,10 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
     public void onTabReselected(final TabLayout.Tab tab) {
         if (DEBUG) {
             Log.d(TAG, "onTabReselected() called with: tab = [" + tab + "]");
+        }
+        if (tab.getPosition() < tabsList.size()
+                && tabsList.get(tab.getPosition()) instanceof Tab.SuggestedTab) {
+            org.schabi.newpipe.fragments.list.suggested.SuggestedFragment.onHomeReselected();
         }
         updateTitleForTab(tab.getPosition());
     }

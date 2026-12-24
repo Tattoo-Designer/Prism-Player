@@ -595,6 +595,10 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
     // /////////////////////////////////////////////////////////////////////////
 
     override fun showLoading() {
+        if (groupAdapter.itemCount > 0) {
+            // Keep what is on screen; the new content replaces it when ready.
+            return
+        }
         super.showLoading()
         binding.itemsList.animate(false, 100)
     }

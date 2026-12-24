@@ -385,6 +385,12 @@ class FeedFragment : BaseStateFragment<FeedState>() {
     // //////////////////////////////////////////////////////////////////////////
 
     override fun showLoading() {
+        if (groupAdapter.itemCount > 0) {
+            // Keep the videos on screen and tappable; the new ones replace them when ready.
+            // Only the small pull-to-refresh spinner shows that something is loading.
+            feedBinding.swipeRefreshLayout.isRefreshing = true
+            return
+        }
         super.showLoading()
         feedBinding.itemsList.animateHideRecyclerViewAllowingScrolling()
         feedBinding.refreshRootView.animate(false, 0)

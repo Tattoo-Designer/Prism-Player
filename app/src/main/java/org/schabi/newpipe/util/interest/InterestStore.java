@@ -222,7 +222,7 @@ public final class InterestStore {
     // endregion
     // region Suggestions
 
-    /** Topics to search for, in the 65% top / 15% related / 20% older mix. */
+    /** Topics to search for, in the 50% top / 20% related / 30% older mix. */
     @NonNull
     public synchronized List<InterestModel.Pick> pick(final int count) {
         return model.pick(count, blockedTags(), new Random());
@@ -235,6 +235,17 @@ public final class InterestStore {
                 item.getUploadDate().offsetDateTime(), OffsetDateTime.now()).toHours();
         return model.rank(InterestModel.tags(item.getName(), null, null, null),
                 item.getUploaderUrl(), subscribed.contains(item.getUploaderUrl()), age);
+    }
+
+    /** The topic group a video mostly belongs to; null when none of its words is known. */
+    public synchronized String mainTopic(@NonNull final StreamInfoItem item) {
+        return model.mainTopic(InterestModel.tags(item.getName(), null, null, null));
+    }
+
+    /** Hours since upload, negative when unknown. */
+    public static long ageHours(@NonNull final StreamInfoItem item) {
+        return item.getUploadDate() == null ? -1 : Duration.between(
+                item.getUploadDate().offsetDateTime(), OffsetDateTime.now()).toHours();
     }
 
     /** Top topics with their score, best first; blocked ones are left out. */
