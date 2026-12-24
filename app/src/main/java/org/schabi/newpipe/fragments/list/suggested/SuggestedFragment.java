@@ -109,6 +109,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         swipeRefresh.addView(content, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         swipeRefresh.setOnRefreshListener(() -> {
+            rememberShown(requireContext().getApplicationContext());
             dropCache();
             reloadContent();
         });
@@ -200,6 +201,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         if (atTop || second) {
             fragment.lastHomeTap = 0;
             if (!fragment.isLoading.get()) {
+                rememberShown(fragment.requireContext().getApplicationContext());
                 dropCache();
                 fragment.reloadContent();
             }
@@ -377,8 +379,16 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         final List<String[]> starts = new ArrayList<>();
         final Set<String> startChannels = new HashSet<>();
         final Set<String> startUrls = new HashSet<>();
-        for (int i = 0; i < Math.min(recentN, history.size()); i++) {
-            final StreamStatisticsEntry entry = history.get(i);
+        final List<StreamStatisticsEntry> latest = new ArrayList<>(
+                history.subList(0, Math.min(full ? 10 : recentN, history.size())));
+        if (full) {
+            // The newest watch always counts; the rest of the starting points change each time.
+            if (latest.size() > 1) {
+                Collections.shuffle(latest.subList(1, latest.size()));
+            }
+        }
+        for (int i = 0; i < Math.min(recentN, latest.size()); i++) {
+            final StreamStatisticsEntry entry = latest.get(i);
             if (startUrls.add(entry.getStreamEntity().getUrl())) {
                 starts.add(new String[] {String.valueOf(entry.getStreamEntity().getServiceId()),
                         entry.getStreamEntity().getUrl()});
@@ -386,8 +396,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             }
         }
         final java.util.Random random = new java.util.Random();
-        final List<StreamStatisticsEntry> older = new ArrayList<>(
-                history.subList(Math.min(recentN, history.size()), history.size()));
+        final List<StreamStatisticsEntry> older = new ArrayList<>(history);
+        older.removeIf(e -> startUrls.contains(e.getStreamEntity().getUrl()));
         // Random keys are drawn once per entry: a comparator that rolls dice on every call is
         // inconsistent and makes TimSort throw "Comparison method violates its general contract".
         final java.util.Map<StreamStatisticsEntry, Double> olderKey =
@@ -432,7 +442,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                 .map(p -> p.tag + ":" + p.kind)
                 .collect(java.util.stream.Collectors.joining(", ")));
 
-        return new Plan(watched, hiddenChannels, feed, starts, picks);
+        return new Plan(watched, hiddenChannels, feed, starts, picks, full);
     }
 
     /** What a Home build starts from: the local history and feed, and the videos to expand. */
@@ -442,10 +452,14 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         final List<org.schabi.newpipe.database.stream.StreamWithState> feed;
         final List<String[]> starts;
         final List<InterestModel.Pick> picks;
+        // A manual refresh: shown videos are pushed down and the order gets some chance.
+        final boolean full;
 
         Plan(final Set<String> watched, final Set<String> hiddenChannels,
              final List<org.schabi.newpipe.database.stream.StreamWithState> feed,
-             final List<String[]> starts, final List<InterestModel.Pick> picks) {
+             final List<String[]> starts, final List<InterestModel.Pick> picks,
+             final boolean full) {
+            this.full = full;
             this.watched = watched;
             this.hiddenChannels = hiddenChannels;
             this.feed = feed;
@@ -629,6 +643,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         final Set<String> seen = new HashSet<>();
         final InterestStore store = InterestStore.get(context);
         final Set<String> subscribed = InterestStore.subscribedChannels(context);
+        final Set<String> recent = plan.full ? recentShown(context) : Collections.emptySet();
+        final java.util.Random jitter = new java.util.Random();
         final List<InfoItem> candidates = new ArrayList<>();
         final java.util.Map<InfoItem, Double> scoreOf = new java.util.IdentityHashMap<>();
         for (final List<InfoItem> source : sources) {
@@ -651,9 +667,17 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                     demoted.add(item);
                     continue;
                 }
-                final double score = store.rank((StreamInfoItem) item, subscribed);
+                double score = store.rank((StreamInfoItem) item, subscribed);
                 if (InterestModel.tooOld(InterestStore.ageHours((StreamInfoItem) item), score)) {
                     continue;
+                }
+                if (plan.full) {
+                    // A manual refresh shows something else: what was on screen lately goes
+                    // down (it only comes back when little else is left) and ties get shaken.
+                    if (recent.contains(item.getUrl())) {
+                        score -= RECENT_PENALTY;
+                    }
+                    score += (jitter.nextDouble() - 0.5) * 1.6;
                 }
                 candidates.add(item);
                 scoreOf.put(item, score);
@@ -711,6 +735,17 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             }
         }
         final List<InfoItem> bestSubs = ranked(subscriptionItems, store, subscribed);
+        if (plan.full) {
+            // Older uploads of your channels that you were just shown wait at the back.
+            final List<InfoItem> fresh = new ArrayList<>();
+            final List<InfoItem> shownBefore = new ArrayList<>();
+            for (final InfoItem item : bestSubs) {
+                (recent.contains(item.getUrl()) ? shownBefore : fresh).add(item);
+            }
+            bestSubs.clear();
+            bestSubs.addAll(fresh);
+            bestSubs.addAll(shownBefore);
+        }
         subscriptionItems.clear();
         subscriptionItems.addAll(bestSubs.subList(0, Math.min(40, bestSubs.size())));
         final List<InfoItem> bestToday = ranked(todayItems, store, subscribed);
@@ -731,7 +766,19 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             merged.clear();
             merged.addAll(withSubs);
         }
-        merged.addAll(0, todayItems);
+        if (plan.full) {
+            // Today's uploads you were just shown drop below the first suggestions, and no more
+            // than six sit at the very top, so each refresh opens with something different.
+            final List<InfoItem> top = new ArrayList<>();
+            final List<InfoItem> later = new ArrayList<>();
+            for (final InfoItem item : todayItems) {
+                (recent.contains(item.getUrl()) || top.size() >= 6 ? later : top).add(item);
+            }
+            merged.addAll(0, top);
+            merged.addAll(Math.min(12, merged.size()), later);
+        } else {
+            merged.addAll(0, todayItems);
+        }
 
         if (merged.isEmpty() && allowNetwork) {
             try {
@@ -912,6 +959,67 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     private static volatile java.lang.ref.WeakReference<SuggestedFragment> current =
             new java.lang.ref.WeakReference<>(null);
 
+    private static final String RECENT_SHOWN_KEY = "home_recent_shown";
+    private static final int RECENT_KEEP = 150;
+    private static final int RECENT_REMEMBER = 40;
+    private static final long RECENT_MAX_AGE_MILLIS = 3L * 24 * 60 * 60 * 1000;
+    private static final double RECENT_PENALTY = 4.0;
+
+    /** Videos shown on Home in the last few refreshes (a small list kept in the settings). */
+    private static Set<String> recentShown(final Context context) {
+        final Set<String> urls = new HashSet<>();
+        final long oldest = System.currentTimeMillis() - RECENT_MAX_AGE_MILLIS;
+        for (final String entry : PreferenceManager.getDefaultSharedPreferences(context)
+                .getStringSet(RECENT_SHOWN_KEY, Collections.emptySet())) {
+            final int bar = entry.lastIndexOf('|');
+            try {
+                if (bar > 0 && Long.parseLong(entry.substring(bar + 1)) >= oldest) {
+                    urls.add(entry.substring(0, bar));
+                }
+            } catch (final NumberFormatException ignored) {
+                // A damaged entry is skipped.
+            }
+        }
+        return urls;
+    }
+
+    /** Remembers the top of the list on screen, just before a manual refresh replaces it. */
+    private static void rememberShown(final Context context) {
+        final SuggestedInfo shown = cache;
+        if (shown == null) {
+            return;
+        }
+        final long now = System.currentTimeMillis();
+        final java.util.Map<String, Long> all = new java.util.HashMap<>();
+        for (final String entry : PreferenceManager.getDefaultSharedPreferences(context)
+                .getStringSet(RECENT_SHOWN_KEY, Collections.emptySet())) {
+            final int bar = entry.lastIndexOf('|');
+            try {
+                if (bar > 0) {
+                    all.put(entry.substring(0, bar), Long.parseLong(entry.substring(bar + 1)));
+                }
+            } catch (final NumberFormatException ignored) {
+                // A damaged entry is skipped.
+            }
+        }
+        int added = 0;
+        for (final InfoItem item : shown.getRelatedItems()) {
+            if (added >= RECENT_REMEMBER) {
+                break;
+            }
+            all.put(item.getUrl(), now);
+            added++;
+        }
+        final List<java.util.Map.Entry<String, Long>> sorted = new ArrayList<>(all.entrySet());
+        sorted.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
+        final Set<String> out = new HashSet<>();
+        for (int i = 0; i < Math.min(RECENT_KEEP, sorted.size()); i++) {
+            out.add(sorted.get(i).getKey() + "|" + sorted.get(i).getValue());
+        }
+        PreferenceManager.getDefaultSharedPreferences(context).edit()
+                .putStringSet(RECENT_SHOWN_KEY, out).apply();
+    }
+
     private static void dropCache() {
         cache = (SuggestedInfo) null;
         skipDisk = true;
@@ -995,6 +1103,14 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             cacheTime = System.currentTimeMillis();
             skipDisk = false;
             SuggestedDisk.save(context, mixed.getRelatedItems(), extras, PODCAST_URLS);
+            if (android.util.Log.isLoggable("HomeRank", android.util.Log.DEBUG)) {
+                final StringBuilder sb = new StringBuilder("SHOWN");
+                for (int k = 0; k < Math.min(10, mixed.getRelatedItems().size()); k++) {
+                    sb.append("\n ").append(k + 1).append(". ")
+                            .append(mixed.getRelatedItems().get(k).getName());
+                }
+                android.util.Log.d("HomeRank", sb.toString());
+            }
         }
         fetchExtrasInBackground(context);
         return mixed;
