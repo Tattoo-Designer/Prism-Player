@@ -132,8 +132,42 @@ public abstract class BaseListInfoFragment<I extends InfoItem, L extends ListInf
      */
     protected abstract Single<L> loadResult(boolean forceLoad);
 
+    /**
+     * Lets a list keep showing its items, still tappable, while it reloads; the new items
+     * replace them in one step when they arrive. Only used when there are items to show.
+     */
+    protected boolean keepItemsWhileLoading() {
+        return false;
+    }
+
+    /** Called when a reload starts that keeps the old items on screen. */
+    protected void onSilentReloadStarted() { }
+
     @Override
     public void startLoading(final boolean forceLoad) {
+        if (keepItemsWhileLoading() && !infoListAdapter.getItemsList().isEmpty()) {
+            isLoading.set(true);
+            onSilentReloadStarted();
+            if (currentWorker != null) {
+                currentWorker.dispose();
+            }
+            currentWorker = loadResult(forceLoad)
+                    .subscribeOn(Schedulers.io())
+                    .observeOn(AndroidSchedulers.mainThread())
+                    .subscribe((@NonNull final L result) -> {
+                        isLoading.set(false);
+                        currentInfo = result;
+                        currentNextPage = result.getNextPage();
+                        infoListAdapter.clearStreamItemList();
+                        handleResult(result);
+                    }, throwable -> {
+                        isLoading.set(false);
+                        hideLoading();
+                        dynamicallyShowErrorPanelOrSnackbar(new ErrorInfo(throwable,
+                                errorUserAction, "Start loading: " + url, serviceId, url));
+                    });
+            return;
+        }
         super.startLoading(forceLoad);
 
         showListFooter(false);

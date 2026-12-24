@@ -25,6 +25,14 @@ public final class InterestModel {
     public static final double DECAY = 0.97;
     public static final double FLOOR = 0.05;
     public static final int MAX_TAGS = 300;
+    /** How many of the latest watches count as "recent" for the cool-down. */
+    public static final int RECENT = 30;
+    public static final double COOL = 0.15;
+    public static final double RELATED_SHARE = 0.20;
+    public static final double EXPLORE_SHARE = 0.30;
+    /** Older than about two years: dropped unless the video is a very good match. */
+    public static final long STALE_HOURS = 24L * 365 * 2;
+    public static final double STALE_KEEP_SCORE = 5;
     private static final int MAX_TAGS_PER_VIDEO = 24;
 
     private static final Set<String> STOP_WORDS = set("the and for with this that from your you are"
@@ -124,6 +132,7 @@ public final class InterestModel {
     private final Map<String, Integer> lifetime = new LinkedHashMap<>();
 
     private Map<String, Double> cachedScores;
+    private Map<String, Double> cachedCooled;
 
     public List<Watch> window() {
         return new ArrayList<>(window);
@@ -140,12 +149,14 @@ public final class InterestModel {
         lifetime.clear();
         lifetime.putAll(tags);
         cachedScores = null;
+        cachedCooled = null;
     }
 
     public void clear() {
         window.clear();
         lifetime.clear();
         cachedScores = null;
+        cachedCooled = null;
     }
 
     public boolean contains(final String url) {
@@ -185,6 +196,7 @@ public final class InterestModel {
             }
         }
         cachedScores = null;
+        cachedCooled = null;
         prune();
     }
 
@@ -205,6 +217,90 @@ public final class InterestModel {
             cachedScores = result;
         }
         return cachedScores;
+    }
+
+    /**
+     * Scores divided by 1 + COOL * (times the topic showed up in the last RECENT watches), so
+     * the topic you keep watching stops crowding out everything else.
+     */
+    public Map<String, Double> cooledScores() {
+        if (cachedCooled == null) {
+            final Map<String, Integer> recent = new HashMap<>();
+            for (int i = Math.max(0, window.size() - RECENT); i < window.size(); i++) {
+                for (final String tag : new HashSet<>(window.get(i).tags)) {
+                    recent.merge(tag, 1, Integer::sum);
+                }
+            }
+            final Map<String, Double> result = new HashMap<>();
+            for (final Map.Entry<String, Double> e : scores().entrySet()) {
+                result.put(e.getKey(),
+                        e.getValue() / (1 + COOL * recent.getOrDefault(e.getKey(), 0)));
+            }
+            cachedCooled = result;
+        }
+        return cachedCooled;
+    }
+
+    /** Topic group of a tag: its cluster when it has one, otherwise the tag itself. */
+    public static String topicKey(final String tag) {
+        for (int i = 0; i < CLUSTERS.length; i++) {
+            for (final String word : CLUSTERS[i].split(" ")) {
+                if (normalize(word).equals(tag)) {
+                    return "#" + i;
+                }
+            }
+        }
+        return tag;
+    }
+
+    /** The topic group a video mostly belongs to, or null when none of its tags is known. */
+    public String mainTopic(final Collection<String> tags) {
+        final Map<String, Double> scores = scores();
+        String best = null;
+        double bestScore = 0;
+        for (final String tag : tags) {
+            final double value = scores.getOrDefault(tag, 0.0);
+            if (value > bestScore) {
+                best = tag;
+                bestScore = value;
+            }
+        }
+        return best == null ? null : topicKey(best);
+    }
+
+    /**
+     * Reorders a list that is already sorted best first so that no topic takes more than 3 of
+     * the first 10 places, nor more than about 30% of the first n places for any n. Items
+     * without a topic are never held back. Nothing is dropped; what does not fit yet waits.
+     */
+    public static <T> List<T> diversify(final List<T> sorted,
+                                        final java.util.function.Function<T, String> topic) {
+        final List<T> left = new ArrayList<>(sorted);
+        final List<T> result = new ArrayList<>(sorted.size());
+        final Map<String, Integer> used = new HashMap<>();
+        while (!left.isEmpty()) {
+            final int allowed = Math.max(3, (int) Math.ceil(0.3 * (result.size() + 1)));
+            int chosen = 0;
+            for (int i = 0; i < left.size(); i++) {
+                final String key = topic.apply(left.get(i));
+                if (key == null || used.getOrDefault(key, 0) < allowed) {
+                    chosen = i;
+                    break;
+                }
+            }
+            final T item = left.remove(chosen);
+            final String key = topic.apply(item);
+            if (key != null) {
+                used.merge(key, 1, Integer::sum);
+            }
+            result.add(item);
+        }
+        return result;
+    }
+
+    /** True for a video too old to suggest, unless it matches very well. */
+    public static boolean tooOld(final long ageHours, final double score) {
+        return ageHours > STALE_HOURS && score < STALE_KEEP_SCORE;
     }
 
     /** Tags by score, best first. */
@@ -262,8 +358,9 @@ public final class InterestModel {
     }
 
     /**
-     * Chooses topics to look for: about 65% of them from the top interests (weighted by score),
-     * 15% related to those, and 20% from older interests.
+     * Chooses topics to look for: about half of them from the top interests (weighted by a cooled-down score,
+     * so a topic watched all the time cannot take every slot), 20% related to those, and 30%
+     * from older interests.
      *
      * @param count   how many topics are wanted
      * @param blocked topics the user pushed away
@@ -271,7 +368,7 @@ public final class InterestModel {
      * @return up to {@code count} different topics
      */
     public List<Pick> pick(final int count, final Set<String> blocked, final Random random) {
-        final Map<String, Double> scores = scores();
+        final Map<String, Double> scores = cooledScores();
         final List<String> ranked = topTags(scores.size());
         ranked.removeAll(blocked);
         // One-off words are mostly noise; use them only while there is little else.
@@ -282,8 +379,8 @@ public final class InterestModel {
             }
         }
         final List<String> usable = solid.size() >= count ? solid : ranked;
-        final int relatedCount = (int) Math.round(count * 0.15);
-        final int exploreCount = (int) Math.round(count * 0.20);
+        final int relatedCount = (int) Math.round(count * RELATED_SHARE);
+        final int exploreCount = (int) Math.round(count * EXPLORE_SHARE);
         final List<String> top = usable.subList(0, Math.min(
                 Math.max(12, count - relatedCount - exploreCount), usable.size()));
 
@@ -339,14 +436,15 @@ public final class InterestModel {
     }
 
     /**
-     * Ranking score of a suggestion: interest in its topics, plus bonuses for subscribed and
-     * often-watched channels and for being new.
+     * Ranking score of a suggestion: interest in its topics (cooled down for topics watched a lot
+     * lately), plus bonuses for subscribed and often-watched channels, new channels on a liked
+     * topic, and fresh uploads.
      *
      * @param ageHours hours since upload, negative when unknown
      */
     public double rank(final Collection<String> tags, final String channel,
                        final boolean subscribed, final long ageHours) {
-        final Map<String, Double> scores = scores();
+        final Map<String, Double> scores = cooledScores();
         double max = 1;
         for (final double value : scores.values()) {
             max = Math.max(max, value);
@@ -359,14 +457,19 @@ public final class InterestModel {
         if (subscribed) {
             result += 1.5;
         }
-        result += Math.min(channelScore(channel) / 3, 1);
+        final double channelWatching = channelScore(channel);
+        result += Math.min(channelWatching / 3, 1);
+        // A channel you have not watched yet, on a topic you like, is worth discovering.
+        if (!subscribed && channelWatching == 0 && interest > 0.15) {
+            result += 1;
+        }
         if (ageHours >= 0) {
             if (ageHours < 24) {
-                result += 1;
+                result += 2;
             } else if (ageHours < 72) {
-                result += 0.5;
+                result += 1.25;
             } else if (ageHours < 168) {
-                result += 0.25;
+                result += 0.75;
             }
         }
         return result;
@@ -391,6 +494,7 @@ public final class InterestModel {
             }
         }
         cachedScores = null;
+        cachedCooled = null;
     }
 
     // region Tags

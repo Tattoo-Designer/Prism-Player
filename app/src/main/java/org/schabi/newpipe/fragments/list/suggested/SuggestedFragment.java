@@ -148,6 +148,67 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     }
 
     @Override
+    protected boolean keepItemsWhileLoading() {
+        return true;
+    }
+
+    @Override
+    protected void onSilentReloadStarted() {
+        if (swipeRefresh != null) {
+            swipeRefresh.setRefreshing(true);
+        }
+    }
+
+    /**
+     * The Home tab was tapped while Home is showing: the first tap goes back to the top, a
+     * second one within 1.5 seconds (or one while already at the top) builds a new set of
+     * suggestions. The list stays on screen until the new one is ready.
+     */
+    /** The Home tab was just opened from another tab; that tap must not refresh. */
+    public static void onHomeSelected() {
+        homeSelectedAt = System.currentTimeMillis();
+    }
+
+    private static volatile long homeSelectedAt;
+
+    public static void onHomeReselected() {
+        final SuggestedFragment fragment = current.get();
+        if (fragment == null || !fragment.isAdded() || fragment.itemsList == null
+                || fragment.getView() == null) {
+            return;
+        }
+        final long now = System.currentTimeMillis();
+        final boolean atTop = !fragment.itemsList.canScrollVertically(-1);
+        final boolean second = now - fragment.lastHomeTap < 1500;
+        fragment.lastHomeTap = now;
+        if (now - homeSelectedAt < 1500) {
+            // The tap that switched to Home may be followed by this one; only scroll up.
+            fragment.itemsList.smoothScrollToPosition(0);
+            return;
+        }
+        if (!atTop && !second) {
+            final RecyclerView.LayoutManager manager = fragment.itemsList.getLayoutManager();
+            if (manager instanceof androidx.recyclerview.widget.LinearLayoutManager
+                    && ((androidx.recyclerview.widget.LinearLayoutManager) manager)
+                    .findFirstVisibleItemPosition() > 12) {
+                fragment.itemsList.scrollToPosition(0);
+            } else {
+                fragment.itemsList.smoothScrollToPosition(0);
+            }
+            return;
+        }
+        if (atTop || second) {
+            fragment.lastHomeTap = 0;
+            if (!fragment.isLoading.get()) {
+                dropCache();
+                fragment.reloadContent();
+            }
+        }
+    }
+
+    private long lastHomeTap;
+
+    @Override
     public void onResume() {
         super.onResume();
         loadShorts();
@@ -413,7 +474,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                                 Collections.singletonList("videos"), ""));
         final List<InfoItem> items = new ArrayList<>();
         for (final InfoItem item : search.getRelatedItems()) {
-            if (item instanceof StreamInfoItem && items.size() < 10
+            if (item instanceof StreamInfoItem && items.size() < 20
                     && !org.schabi.newpipe.util.StreamTypeUtil
                     .isLiveStream(((StreamInfoItem) item).getStreamType())) {
                 items.add(item);
@@ -534,6 +595,19 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         }
     }
 
+    /** Debug aid: the first 20 titles with their topic group and age. */
+    private static void logTop(final String label, final List<InfoItem> list,
+                               final java.util.Map<InfoItem, String> topicOf) {
+        final StringBuilder sb = new StringBuilder(label).append(":");
+        for (int i = 0; i < Math.min(20, list.size()); i++) {
+            final InfoItem item = list.get(i);
+            sb.append("\n ").append(i + 1).append(". [").append(topicOf.get(item)).append("] ")
+                    .append(InterestStore.ageHours((StreamInfoItem) item)).append("h ")
+                    .append(item.getName());
+        }
+        android.util.Log.d("HomeRank", sb.toString());
+    }
+
     /** Merges the related videos of the sources with the stored feed into one Home list. */
     private static SuggestedInfo assemble(final Context context,
                                           final List<List<InfoItem>> sources, final Plan plan,
@@ -544,8 +618,10 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         final List<org.schabi.newpipe.database.stream.StreamWithState> feed = plan.feed;
         int serviceId = startServiceId;
 
-        // Round-robin over the sources so no single video dominates. At most two videos per
-        // channel up front, anything from channels you pushed away goes last or is dropped.
+        // Every candidate from every source competes on one score. At most two per channel go
+        // up front, and no topic may take more than 3 of the first 10 places (about 30%
+        // overall), so the feed is not one subject. Channels you pushed away go last or are
+        // dropped.
         final List<InfoItem> merged = new ArrayList<>();
         final List<InfoItem> overflow = new ArrayList<>();
         final List<InfoItem> demoted = new ArrayList<>();
@@ -553,18 +629,10 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
         final Set<String> seen = new HashSet<>();
         final InterestStore store = InterestStore.get(context);
         final Set<String> subscribed = InterestStore.subscribedChannels(context);
-        final List<List<InfoItem>> rankedSources = new ArrayList<>();
+        final List<InfoItem> candidates = new ArrayList<>();
+        final java.util.Map<InfoItem, Double> scoreOf = new java.util.IdentityHashMap<>();
         for (final List<InfoItem> source : sources) {
-            rankedSources.add(ranked(source, store, subscribed));
-        }
-        for (int round = 0; merged.size() < MAX_ITEMS; round++) {
-            boolean any = false;
-            for (final List<InfoItem> source : rankedSources) {
-                if (round >= source.size()) {
-                    continue;
-                }
-                any = true;
-                final InfoItem item = source.get(round);
+            for (final InfoItem item : source) {
                 if (!(item instanceof StreamInfoItem) || watched.contains(item.getUrl())
                         || (hideShorts && org.schabi.newpipe.util.ShortsFilter
                         .isShort((StreamInfoItem) item))
@@ -583,16 +651,35 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                     demoted.add(item);
                     continue;
                 }
-                final int taken = perChannel.merge(
-                        String.valueOf(((StreamInfoItem) item).getUploaderUrl()), 1,
-                        Integer::sum);
-                (taken > 2 ? overflow : merged).add(item);
-            }
-            if (!any) {
-                break;
+                final double score = store.rank((StreamInfoItem) item, subscribed);
+                if (InterestModel.tooOld(InterestStore.ageHours((StreamInfoItem) item), score)) {
+                    continue;
+                }
+                candidates.add(item);
+                scoreOf.put(item, score);
             }
         }
-        merged.addAll(overflow);
+        candidates.sort((a, b) -> Double.compare(scoreOf.get(b), scoreOf.get(a)));
+        for (final InfoItem item : candidates) {
+            final int taken = perChannel.merge(
+                    String.valueOf(((StreamInfoItem) item).getUploaderUrl()), 1, Integer::sum);
+            (taken > 2 ? overflow : merged).add(item);
+        }
+        final java.util.Map<InfoItem, String> topicOf = new java.util.IdentityHashMap<>();
+        for (final InfoItem item : candidates) {
+            final String topic = store.mainTopic((StreamInfoItem) item);
+            if (topic != null) {
+                topicOf.put(item, topic);
+            }
+        }
+        final List<InfoItem> varied = InterestModel.diversify(merged, topicOf::get);
+        if (android.util.Log.isLoggable("HomeRank", android.util.Log.DEBUG)) {
+            logTop("by score only", merged, topicOf);
+            logTop("after variety", varied, topicOf);
+        }
+        merged.clear();
+        merged.addAll(varied);
+        merged.addAll(InterestModel.diversify(overflow, topicOf::get));
         merged.addAll(demoted);
 
         // Videos uploaded today by your channels go to the very top; older uploads from them
