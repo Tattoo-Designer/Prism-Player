@@ -21,6 +21,8 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import com.google.android.material.snackbar.Snackbar;
 
 import org.schabi.newpipe.R;
+import org.schabi.newpipe.dailymotion.DailymotionHome;
+import org.schabi.newpipe.dailymotion.DailymotionService;
 import org.schabi.newpipe.database.stream.StreamStatisticsEntry;
 import org.schabi.newpipe.error.UserAction;
 import org.schabi.newpipe.extractor.InfoItem;
@@ -81,6 +83,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
 
     private SwipeRefreshLayout swipeRefresh;
     private HomeHeader header;
+    // Whether the list was last built for Dailymotion, to rebuild when the source changes.
+    private boolean showingDailymotion;
     // The big card at the top of Home and the "Continue watching" row; kept apart from the list.
     private static final int HOME_SHORTS = 6;
 
@@ -213,6 +217,9 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     @Override
     public void onResume() {
         super.onResume();
+        if (showingDailymotion != DailymotionHome.isSelected(requireContext())) {
+            reloadContent();
+        }
         loadShorts();
     }
 
@@ -1028,6 +1035,13 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     @Override
     protected Single<SuggestedInfo> loadResult(final boolean forceLoad) {
         final Context context = requireContext().getApplicationContext();
+        showingDailymotion = DailymotionHome.isSelected(context);
+        if (showingDailymotion) {
+            // Kept apart from the usual list, its cache and its copy on disk.
+            return Single.fromCallable(() -> takeHero(applyFilters(new SuggestedInfo(
+                    DailymotionService.SERVICE_ID,
+                    DailymotionHome.load(context, forceLoad))))).subscribeOn(Schedulers.io());
+        }
         return Single.fromCallable(() -> {
             SuggestedInfo cached = cache;
             boolean fromDisk = false;
@@ -1177,7 +1191,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             return;
         }
         activity.runOnUiThread(() -> {
-            if (!isAdded() || infoListAdapter == null || itemsList == null) {
+            if (!isAdded() || infoListAdapter == null || itemsList == null
+                    || showingDailymotion) {
                 return;
             }
             final RecyclerView.LayoutManager manager = itemsList.getLayoutManager();
@@ -1272,7 +1287,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
             if (typeFilter == TYPE_VIDEO
                     && (isMusic(item)
                     || (item.getServiceId() != ServiceList.YouTube.getServiceId()
-                    && item.getServiceId() != ServiceList.PeerTube.getServiceId()))) {
+                    && item.getServiceId() != ServiceList.PeerTube.getServiceId()
+                    && item.getServiceId() != DailymotionService.SERVICE_ID))) {
                 continue;
             }
             kept.add(item);
