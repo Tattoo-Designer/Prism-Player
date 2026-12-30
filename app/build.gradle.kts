@@ -5,7 +5,17 @@
 
 import java.util.Properties
 import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.instrumentation.AsmClassVisitorFactory
+import com.android.build.api.instrumentation.ClassContext
+import com.android.build.api.instrumentation.ClassData
+import com.android.build.api.instrumentation.FramesComputationMode
+import com.android.build.api.instrumentation.InstrumentationParameters
+import com.android.build.api.instrumentation.InstrumentationScope
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import java.util.regex.Pattern
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
 
 plugins {
     alias(libs.plugins.android.application)
@@ -360,5 +370,65 @@ aboutLibraries {
             Pattern.compile("^com\\.github\\.TeamNewPipe:NewPipeExtractor$"),
             Pattern.compile("^com\\.evernote:android-state$")
         )
+    }
+}
+
+// NewPipeExtractor keeps its services in a fixed list and has no Dailymotion. This makes
+// ServiceList.all() hand that list to the app, which adds its own Dailymotion service, so the
+// rest of the extractor and the app see one more service.
+configure<ApplicationAndroidComponentsExtension> {
+    onVariants { variant ->
+        variant.instrumentation.transformClassesWith(
+            DailymotionRegistration::class.java,
+            InstrumentationScope.ALL
+        ) {}
+        variant.instrumentation.setAsmFramesComputationMode(FramesComputationMode.COPY_FRAMES)
+    }
+}
+
+abstract class DailymotionRegistration :
+    AsmClassVisitorFactory<InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: ClassData) =
+        classData.className == "org.schabi.newpipe.extractor.ServiceList"
+
+    override fun createClassVisitor(
+        classContext: ClassContext,
+        nextClassVisitor: ClassVisitor
+    ): ClassVisitor = object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
+        private var patched = false
+
+        override fun visitMethod(
+            access: Int,
+            name: String,
+            descriptor: String,
+            signature: String?,
+            exceptions: Array<out String>?
+        ): MethodVisitor {
+            val next = super.visitMethod(access, name, descriptor, signature, exceptions)
+            if (name != "all" || descriptor != "()Ljava/util/List;") {
+                return next
+            }
+            patched = true
+            return object : MethodVisitor(Opcodes.ASM9, next) {
+                override fun visitInsn(opcode: Int) {
+                    if (opcode == Opcodes.ARETURN) {
+                        super.visitMethodInsn(
+                            Opcodes.INVOKESTATIC,
+                            "org/schabi/newpipe/dailymotion/DailymotionServices",
+                            "append",
+                            "(Ljava/util/List;)Ljava/util/List;",
+                            false
+                        )
+                    }
+                    super.visitInsn(opcode)
+                }
+            }
+        }
+
+        override fun visitEnd() {
+            // Fail the build rather than ship without Dailymotion after an extractor update.
+            check(patched) { "ServiceList.all() was not found in NewPipeExtractor" }
+            super.visitEnd()
+        }
     }
 }
