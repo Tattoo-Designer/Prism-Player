@@ -32,8 +32,30 @@ public final class SleepTimer {
         }
     };
 
+    private static boolean untilEnd;
+
+    /** While waiting for the end of a video, re-reads how much is left so pauses do not skew it. */
+    private static final Runnable WATCH = new Runnable() {
+        @Override
+        public void run() {
+            if (!untilEnd || endsAt == 0) {
+                return;
+            }
+            final long left = PlayerHolder.getInstance().remainingMillis();
+            if (left <= 1500) {
+                HANDLER.removeCallbacks(FIRE);
+                HANDLER.postDelayed(FIRE, Math.max(0, left - 100));
+                return;
+            }
+            endsAt = System.currentTimeMillis() + left;
+            HANDLER.postDelayed(this, 1000);
+        }
+    };
+
     private static final Runnable FIRE = () -> {
         endsAt = 0;
+        untilEnd = false;
+        HANDLER.removeCallbacks(WATCH);
         HANDLER.removeCallbacks(TICK);
         PlayerHolder.getInstance().pausePlayback();
         if (appContext != null) {
@@ -73,7 +95,12 @@ public final class SleepTimer {
         cancel(context, false);
         appContext = context.getApplicationContext();
         endsAt = System.currentTimeMillis() + wait;
-        HANDLER.postDelayed(FIRE, wait);
+        untilEnd = millis == END_OF_VIDEO;
+        if (untilEnd) {
+            HANDLER.postDelayed(WATCH, 1000);
+        } else {
+            HANDLER.postDelayed(FIRE, wait);
+        }
         HANDLER.postDelayed(TICK, TICK_MILLIS);
         Toast.makeText(appContext, "Sleep timer set: " + describe(wait), Toast.LENGTH_SHORT)
                 .show();
@@ -83,6 +110,8 @@ public final class SleepTimer {
 
     public static void cancel(@NonNull final Context context, final boolean tell) {
         HANDLER.removeCallbacks(FIRE);
+        HANDLER.removeCallbacks(WATCH);
+        untilEnd = false;
         HANDLER.removeCallbacks(TICK);
         final boolean was = endsAt != 0;
         endsAt = 0;
