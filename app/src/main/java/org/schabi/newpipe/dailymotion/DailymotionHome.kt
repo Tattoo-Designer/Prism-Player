@@ -27,6 +27,9 @@ object DailymotionHome {
     @Volatile
     private var cacheTime = 0L
 
+    @Volatile
+    private var cacheFiltered = true
+
     @JvmStatic
     fun isSelected(context: Context) = ServiceHelper.getSelectedServiceId(context) == DailymotionService.SERVICE_ID
 
@@ -37,7 +40,9 @@ object DailymotionHome {
     @JvmStatic
     fun load(context: Context, refresh: Boolean): List<InfoItem> {
         val store = InterestStore.get(context)
-        val isFresh = System.currentTimeMillis() - cacheTime < CACHE_MILLIS
+        val filtered = DailymotionApi.familyFilter
+        val isFresh = filtered == cacheFiltered &&
+            System.currentTimeMillis() - cacheTime < CACHE_MILLIS
         if (!refresh && isFresh && cache.isNotEmpty()) {
             return cache.filterNot { store.isDisliked(it.url) }
         }
@@ -75,6 +80,7 @@ object DailymotionHome {
         }
         cache = filled.take(TOTAL)
         cacheTime = System.currentTimeMillis()
+        cacheFiltered = filtered
         return cache
     }
 }

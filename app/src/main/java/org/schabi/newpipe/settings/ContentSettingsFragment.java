@@ -6,7 +6,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.util.Log;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatDelegate;
@@ -16,8 +15,10 @@ import androidx.preference.Preference;
 import org.schabi.newpipe.DownloaderImpl;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.extractor.NewPipe;
+import org.schabi.newpipe.fragments.list.suggested.SuggestedFragment;
 import org.schabi.newpipe.player.helper.PlayerHelper;
 import org.schabi.newpipe.util.Localization;
+import org.schabi.newpipe.util.SafeSearch;
 import org.schabi.newpipe.util.image.ImageStrategy;
 import org.schabi.newpipe.util.image.PreferredImageQuality;
 
@@ -26,12 +27,8 @@ import java.util.Locale;
 import coil3.SingletonImageLoader;
 
 public class ContentSettingsFragment extends BasePreferenceFragment {
-    private String youtubeRestrictedModeEnabledKey;
-
     @Override
     public void onCreatePreferences(final Bundle savedInstanceState, final String rootKey) {
-        youtubeRestrictedModeEnabledKey = getString(R.string.youtube_restricted_mode_enabled);
-
         addPreferencesFromResourceRegistry();
 
         setupAppLanguagePreferences();
@@ -86,13 +83,11 @@ public class ContentSettingsFragment extends BasePreferenceFragment {
 
     @Override
     public boolean onPreferenceTreeClick(final Preference preference) {
-        if (preference.getKey().equals(youtubeRestrictedModeEnabledKey)) {
-            final Context context = getContext();
-            if (context != null) {
-                DownloaderImpl.getInstance().updateYoutubeRestrictedModeCookies(context);
-            } else {
-                Log.w(TAG, "onPreferenceTreeClick: null context");
-            }
+        if (getString(R.string.safe_search_key).equals(preference.getKey())) {
+            final Context context = requireContext();
+            SafeSearch.apply(context, DownloaderImpl.getInstance());
+            // Lists built under the other setting must not be shown again.
+            SuggestedFragment.invalidate();
         }
 
         return super.onPreferenceTreeClick(preference);
