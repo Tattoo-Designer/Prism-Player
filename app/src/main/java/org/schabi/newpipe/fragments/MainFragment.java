@@ -44,6 +44,7 @@ import org.schabi.newpipe.local.playlist.LocalPlaylistFragment;
 import org.schabi.newpipe.settings.tabs.Tab;
 import org.schabi.newpipe.settings.tabs.TabsManager;
 import org.schabi.newpipe.util.NavigationHelper;
+import org.schabi.newpipe.util.SafeSearch;
 import org.schabi.newpipe.util.ServiceHelper;
 import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.views.ScrollableTabLayout;
@@ -61,8 +62,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
     private boolean hasTabsChanged = false;
 
     private SharedPreferences prefs;
-    private boolean youtubeRestrictedModeEnabled;
-    private String youtubeRestrictedModeEnabledKey;
+    private boolean safeSearch;
     private boolean mainTabsPositionBottom;
     private String mainTabsPositionKey;
 
@@ -88,8 +88,7 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
         });
 
         prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
-        youtubeRestrictedModeEnabledKey = getString(R.string.youtube_restricted_mode_enabled);
-        youtubeRestrictedModeEnabled = prefs.getBoolean(youtubeRestrictedModeEnabledKey, false);
+        safeSearch = SafeSearch.isOn(requireContext());
         mainTabsPositionKey = getString(R.string.main_tabs_position_key);
         mainTabsPositionBottom = prefs.getBoolean(mainTabsPositionKey, false);
     }
@@ -121,10 +120,9 @@ public class MainFragment extends BaseFragment implements TabLayout.OnTabSelecte
             org.schabi.newpipe.util.V2Onboarding.showIfNeeded(requireContext());
         }
 
-        final boolean newYoutubeRestrictedModeEnabled =
-                prefs.getBoolean(youtubeRestrictedModeEnabledKey, false);
-        if (youtubeRestrictedModeEnabled != newYoutubeRestrictedModeEnabled || hasTabsChanged) {
-            youtubeRestrictedModeEnabled = newYoutubeRestrictedModeEnabled;
+        final boolean newSafeSearch = SafeSearch.isOn(requireContext());
+        if (safeSearch != newSafeSearch || hasTabsChanged) {
+            safeSearch = newSafeSearch;
             setupTabs();
         }
 

@@ -35,6 +35,7 @@ import org.schabi.newpipe.ktx.hasAssignableCause
 import org.schabi.newpipe.settings.NewPipeSettings
 import org.schabi.newpipe.util.BridgeStateSaverInitializer
 import org.schabi.newpipe.util.Localization
+import org.schabi.newpipe.util.SafeSearch
 import org.schabi.newpipe.util.ServiceHelper
 import org.schabi.newpipe.util.StateSaver
 import org.schabi.newpipe.util.image.ImageStrategy
@@ -145,7 +146,7 @@ open class App :
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         val key = getString(R.string.recaptcha_cookies_key)
         downloader.setCookie(ReCaptchaActivity.RECAPTCHA_COOKIES_KEY, prefs.getString(key, null))
-        downloader.updateYoutubeRestrictedModeCookies(this)
+        SafeSearch.apply(this, downloader)
     }
 
     private fun configureRxJavaErrorHandler() {

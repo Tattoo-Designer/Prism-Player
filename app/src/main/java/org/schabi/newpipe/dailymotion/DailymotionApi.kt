@@ -30,6 +30,10 @@ object DailymotionApi {
         "thumbnail_240_url,thumbnail_480_url,thumbnail_720_url," +
         "owner.username,owner.screenname,owner.avatar_80_url,owner.verified"
 
+    /** Follows the Safe search switch (see SafeSearch); on until told otherwise. */
+    @Volatile
+    var familyFilter = true
+
     fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     fun get(url: String): JsonObject {
@@ -50,14 +54,15 @@ object DailymotionApi {
 
     /** One page of a video list; [path] already carries its own query parameters. */
     fun videos(serviceId: Int, path: String, page: Int = 1): InfoItemsPage<InfoItem> {
+        val filter = familyFilter
         val separator = if (path.contains('?')) "&" else "?"
         // Dailymotion's family filter still lets some marked videos through, so both are used.
         val json = api(
-            "$path${separator}family_filter=true&fields=$LIST_FIELDS&limit=$PAGE_SIZE&page=$page"
+            "$path${separator}family_filter=$filter&fields=$LIST_FIELDS&limit=$PAGE_SIZE&page=$page"
         )
         val collector = StreamInfoItemsCollector(serviceId)
         json.getArray("list").filterIsInstance<JsonObject>()
-            .filterNot { it.getBoolean("explicit") }
+            .filterNot { filter && it.getBoolean("explicit") }
             .forEach { collector.commit(VideoItem(it)) }
         val next = if (json.getBoolean("has_more")) Page((page + 1).toString()) else null
         @Suppress("UNCHECKED_CAST")
