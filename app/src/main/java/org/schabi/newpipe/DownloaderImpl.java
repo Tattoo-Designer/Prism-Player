@@ -1,10 +1,8 @@
 package org.schabi.newpipe;
 
-import android.content.Context;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.preference.PreferenceManager;
 
 import org.schabi.newpipe.error.ReCaptchaActivity;
 import org.schabi.newpipe.extractor.downloader.Downloader;
@@ -97,14 +95,6 @@ public final class DownloaderImpl extends Downloader {
 
     public void removeCookie(final String key) {
         mCookies.remove(key);
-    }
-
-    public void updateYoutubeRestrictedModeCookies(final Context context) {
-        final String restrictedModeEnabledKey =
-                context.getString(R.string.youtube_restricted_mode_enabled);
-        final boolean restrictedModeEnabled = PreferenceManager.getDefaultSharedPreferences(context)
-                .getBoolean(restrictedModeEnabledKey, false);
-        updateYoutubeRestrictedModeCookies(restrictedModeEnabled);
     }
 
     public void updateYoutubeRestrictedModeCookies(final boolean youtubeRestrictedModeEnabled) {

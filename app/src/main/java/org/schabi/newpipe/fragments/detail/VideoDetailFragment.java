@@ -120,6 +120,7 @@ import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.PermissionHelper;
 import org.schabi.newpipe.util.PlayButtonHelper;
+import org.schabi.newpipe.util.SafeSearch;
 import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.util.external_communication.KoreUtils;
@@ -999,15 +1000,14 @@ public final class VideoDetailFragment
     }
 
     private void runWorker(final boolean forceLoad, final boolean addToBackStack) {
-        final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
         currentWorker = ExtractorHelper.getStreamInfo(serviceId, url, forceLoad)
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(result -> {
                     isLoading.set(false);
                     hideMainPlayerOnLoadingNewStream();
-                    if (result.getAgeLimit() != NO_AGE_LIMIT && !prefs.getBoolean(
-                            getString(R.string.show_age_restricted_content), false)) {
+                    if (result.getAgeLimit() != NO_AGE_LIMIT
+                            && SafeSearch.isOn(requireContext())) {
                         hideAgeRestrictedContent();
                     } else {
                         handleResult(result);
@@ -1604,8 +1604,7 @@ public final class VideoDetailFragment
     }
 
     private void hideAgeRestrictedContent() {
-        showTextError(getString(R.string.restricted_video,
-                getString(R.string.show_age_restricted_content_title)));
+        showTextError(getString(R.string.safe_search_blocked));
     }
 
     private void setupBroadcastReceiver() {
