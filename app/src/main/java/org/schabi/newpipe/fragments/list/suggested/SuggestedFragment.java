@@ -655,7 +655,8 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
                         || hiddenChannels.contains(((StreamInfoItem) item).getUploaderUrl())
                         || !seen.add(item.getUrl())
                         || org.schabi.newpipe.util.InterestProfile
-                        .isDisliked(context, item.getUrl())) {
+                        .isDisliked(context, item.getUrl())
+                        || store.isMuted((StreamInfoItem) item)) {
                     continue;
                 }
                 final int penalty = org.schabi.newpipe.util.InterestProfile
@@ -986,7 +987,7 @@ public class SuggestedFragment extends BaseListInfoFragment<InfoItem, SuggestedI
     /** Remembers the top of the list on screen, just before a manual refresh replaces it. */
     private static void rememberShown(final Context context) {
         final SuggestedInfo shown = cache;
-        if (shown == null) {
+        if (shown == null || org.schabi.newpipe.util.interest.Incognito.isOn(context)) {
             return;
         }
         final long now = System.currentTimeMillis();

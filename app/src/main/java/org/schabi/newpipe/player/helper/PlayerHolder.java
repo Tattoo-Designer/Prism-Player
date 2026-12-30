@@ -70,6 +70,20 @@ public final class PlayerHolder {
         return getPlayer().map(Player::getPlayerType).orElse(null);
     }
 
+    /** Pauses what is playing; used by the sleep timer. Main thread only. */
+    public void pausePlayback() {
+        getPlayer().ifPresent(Player::pause);
+    }
+
+    /** Time left in the current video in milliseconds; 0 when not known. Main thread only. */
+    public long remainingMillis() {
+        return getPlayer().map(p -> {
+            final long duration = p.getExoPlayer().getDuration();
+            final long position = p.getExoPlayer().getCurrentPosition();
+            return duration > 0 && duration > position ? duration - position : 0L;
+        }).orElse(0L);
+    }
+
     public boolean isPlaying() {
         return getPlayer().map(Player::isPlaying).orElse(false);
     }
