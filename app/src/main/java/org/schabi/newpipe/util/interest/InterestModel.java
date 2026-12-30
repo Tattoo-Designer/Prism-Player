@@ -35,6 +35,34 @@ public final class InterestModel {
     public static final double STALE_KEEP_SCORE = 5;
     private static final int MAX_TAGS_PER_VIDEO = 24;
 
+    /** How much a topic should count for the user. */
+    public enum Level {
+        MORE(2.0), NORMAL(1.0), LESS(0.4), MUTE(0.0);
+
+        public final double factor;
+
+        Level(final double factor) {
+            this.factor = factor;
+        }
+    }
+
+    /** "Something new": how much of Home comes from outside the usual topics. */
+    public enum Novelty {
+        LOW(0.20, 0.20, 0.5), MEDIUM(RELATED_SHARE, EXPLORE_SHARE, 1.0),
+        HIGH(0.25, 0.45, 1.75);
+
+        public final double related;
+        public final double explore;
+        /** Bonus for a channel you have not watched on a topic you like. */
+        public final double newChannelBonus;
+
+        Novelty(final double related, final double explore, final double newChannelBonus) {
+            this.related = related;
+            this.explore = explore;
+            this.newChannelBonus = newChannelBonus;
+        }
+    }
+
     private static final Set<String> STOP_WORDS = set("the and for with this that from your you are"
             + " was how what why when who all not but can will have has new full official video"
             + " episode part best top short shorts youtube subscribe watch like just more here"
@@ -131,8 +159,36 @@ public final class InterestModel {
     /** Every remembered tag and in how many videos it showed up. */
     private final Map<String, Integer> lifetime = new LinkedHashMap<>();
 
+    // What the user set by hand: topic factors, topics added on purpose, muted topics.
+    private final Map<String, Double> factors = new HashMap<>();
+    private final Set<String> addedWords = new HashSet<>();
+    private final Set<String> mutedTags = new HashSet<>();
+    private Novelty novelty = Novelty.MEDIUM;
+
     private Map<String, Double> cachedScores;
     private Map<String, Double> cachedCooled;
+
+    /**
+     * The user's own settings. { factors} multiplies a topic's score (More / Less),
+     * { added} are the words of topics added by hand (they count as liked even with no
+     * history) and { muted} topics have no score at all.
+     */
+    public void configure(final Map<String, Double> factors, final Collection<String> added,
+                          final Collection<String> muted, final Novelty novelty) {
+        this.factors.clear();
+        this.factors.putAll(factors);
+        addedWords.clear();
+        addedWords.addAll(added);
+        mutedTags.clear();
+        mutedTags.addAll(muted);
+        this.novelty = novelty == null ? Novelty.MEDIUM : novelty;
+        cachedScores = null;
+        cachedCooled = null;
+    }
+
+    public Novelty novelty() {
+        return novelty;
+    }
 
     public List<Watch> window() {
         return new ArrayList<>(window);
@@ -214,6 +270,20 @@ public final class InterestModel {
             for (final String tag : lifetime.keySet()) {
                 result.merge(tag, FLOOR, Math::max);
             }
+            if (!addedWords.isEmpty()) {
+                // A topic added by hand counts as a solid interest from the start.
+                double top = 1;
+                for (final double value : result.values()) {
+                    top = Math.max(top, value);
+                }
+                for (final String word : addedWords) {
+                    result.merge(word, 0.6 * top, Math::max);
+                }
+            }
+            for (final Map.Entry<String, Double> e : factors.entrySet()) {
+                result.computeIfPresent(e.getKey(), (k, v) -> v * e.getValue());
+            }
+            result.keySet().removeAll(mutedTags);
             cachedScores = result;
         }
         return cachedScores;
@@ -344,14 +414,14 @@ public final class InterestModel {
     }
 
     /** Where a topic pick came from. */
-    public enum Kind { TOP, RELATED, EXPLORE }
+    public enum Kind { TOP, RELATED, EXPLORE, ADDED }
 
     /** A topic chosen for suggestions. */
     public static final class Pick {
         public final String tag;
         public final Kind kind;
 
-        Pick(final String tag, final Kind kind) {
+        public Pick(final String tag, final Kind kind) {
             this.tag = tag;
             this.kind = kind;
         }
@@ -367,7 +437,10 @@ public final class InterestModel {
      * @param random  source of chance
      * @return up to {@code count} different topics
      */
-    public List<Pick> pick(final int count, final Set<String> blocked, final Random random) {
+    public List<Pick> pick(final int count, final Set<String> blockedByCaller,
+                           final Random random) {
+        final Set<String> blocked = new HashSet<>(blockedByCaller);
+        blocked.addAll(mutedTags);
         final Map<String, Double> scores = cooledScores();
         final List<String> ranked = topTags(scores.size());
         ranked.removeAll(blocked);
@@ -379,8 +452,8 @@ public final class InterestModel {
             }
         }
         final List<String> usable = solid.size() >= count ? solid : ranked;
-        final int relatedCount = (int) Math.round(count * RELATED_SHARE);
-        final int exploreCount = (int) Math.round(count * EXPLORE_SHARE);
+        final int relatedCount = (int) Math.round(count * novelty.related);
+        final int exploreCount = (int) Math.round(count * novelty.explore);
         final List<String> top = usable.subList(0, Math.min(
                 Math.max(12, count - relatedCount - exploreCount), usable.size()));
 
@@ -461,7 +534,7 @@ public final class InterestModel {
         result += Math.min(channelWatching / 3, 1);
         // A channel you have not watched yet, on a topic you like, is worth discovering.
         if (!subscribed && channelWatching == 0 && interest > 0.15) {
-            result += 1;
+            result += novelty.newChannelBonus;
         }
         if (ageHours >= 0) {
             if (ageHours < 24) {

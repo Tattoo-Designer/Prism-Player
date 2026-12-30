@@ -174,4 +174,91 @@ final List<InterestModel.Pick> picks,
                               final InterestModel.Kind kind) {
         return picks.stream().filter(p -> p.kind == kind).count();
     }
+
+    private InterestModel busyModel() {
+        final InterestModel model = new InterestModel();
+        int n = 0;
+        for (int i = 0; i < 24; i++) {
+            watch(model, n++, "old" + (i % 12));
+        }
+        for (int i = 0; i < 60; i++) {
+            watch(model, n++, "minecraft", "fresh" + (i % 11));
+        }
+        return model;
+    }
+
+    @Test
+    public void noveltyPresetsChangeTheShareFromOutsideUsualTopics() {
+        final InterestModel low = busyModel();
+        low.configure(Collections.emptyMap(), Collections.emptyList(), Collections.emptyList(),
+                InterestModel.Novelty.LOW);
+        final List<InterestModel.Pick> lowPicks =
+                low.pick(20, Collections.emptySet(), new Random(1));
+        assertEquals(12, count(lowPicks, InterestModel.Kind.TOP));
+        assertEquals(4, count(lowPicks, InterestModel.Kind.RELATED));
+        assertEquals(4, count(lowPicks, InterestModel.Kind.EXPLORE));
+
+        final InterestModel high = busyModel();
+        high.configure(Collections.emptyMap(), Collections.emptyList(), Collections.emptyList(),
+                InterestModel.Novelty.HIGH);
+        final List<InterestModel.Pick> highPicks =
+                high.pick(20, Collections.emptySet(), new Random(1));
+        assertEquals(20, highPicks.size());
+        assertEquals(9, count(highPicks, InterestModel.Kind.EXPLORE));
+        // Fewer from the top than at Medium (10) and Low (12).
+        assertTrue(count(highPicks, InterestModel.Kind.TOP) <= 7);
+    }
+
+    @Test
+    public void highNoveltyPaysMoreForANewChannelOnALikedTopic() {
+        final InterestModel medium = busyModel();
+        final InterestModel high = busyModel();
+        high.configure(Collections.emptyMap(), Collections.emptyList(), Collections.emptyList(),
+                InterestModel.Novelty.HIGH);
+        final List<String> tags = Collections.singletonList("minecraft");
+        final double gain = high.rank(tags, "https://new", false, -1)
+                - medium.rank(tags, "https://new", false, -1);
+        assertEquals(0.75, gain, 1e-9);
+    }
+
+    @Test
+    public void moreAndLessScaleATopic() {
+        final InterestModel plain = busyModel();
+        final InterestModel tuned = busyModel();
+        tuned.configure(Collections.singletonMap("minecraft", 2.0), Collections.emptyList(),
+                Collections.emptyList(), InterestModel.Novelty.MEDIUM);
+        assertEquals(2 * plain.scores().get("minecraft"), tuned.scores().get("minecraft"),
+                1e-9);
+        final InterestModel less = busyModel();
+        less.configure(Collections.singletonMap("minecraft", InterestModel.Level.LESS.factor),
+                Collections.emptyList(), Collections.emptyList(), InterestModel.Novelty.MEDIUM);
+        assertEquals(0.4 * plain.scores().get("minecraft"), less.scores().get("minecraft"),
+                1e-9);
+    }
+
+    @Test
+    public void aMutedTopicHasNoScoreAndIsNeverPicked() {
+        final InterestModel model = busyModel();
+        model.configure(Collections.emptyMap(), Collections.emptyList(),
+                Collections.singletonList("minecraft"), InterestModel.Novelty.MEDIUM);
+        assertTrue(!model.scores().containsKey("minecraft"));
+        for (int seed = 0; seed < 20; seed++) {
+            for (final InterestModel.Pick pick
+                    : model.pick(12, Collections.emptySet(), new Random(seed))) {
+                assertTrue(!"minecraft".equals(pick.tag));
+            }
+        }
+    }
+
+    @Test
+    public void aTopicAddedByHandCountsWithoutAnyHistory() {
+        final InterestModel model = new InterestModel();
+        assertTrue(model.scores().isEmpty());
+        model.configure(Collections.emptyMap(), java.util.Arrays.asList("woodworking", "lathe"),
+                Collections.emptyList(), InterestModel.Novelty.MEDIUM);
+        assertTrue(model.scores().get("woodworking") > 0);
+        assertTrue(model.scores().get("lathe") > 0);
+        assertTrue(model.rank(Collections.singletonList("woodworking"), "c", false, -1)
+                > model.rank(Collections.singletonList("other"), "c", false, -1));
+    }
 }

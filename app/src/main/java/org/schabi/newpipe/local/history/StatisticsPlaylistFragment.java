@@ -64,6 +64,9 @@ public class StatisticsPlaylistFragment
     /* Used for independent events */
     private Subscription databaseSubscription;
     private HistoryRecordManager recordManager;
+    /** What the list is filtered by (title or channel); empty shows everything. */
+    private String filter = "";
+    private List<StreamStatisticsEntry> lastResult;
 
     private List<StreamStatisticsEntry> processResult(final List<StreamStatisticsEntry> results) {
         final Comparator<StreamStatisticsEntry> comparator;
@@ -111,6 +114,39 @@ public class StatisticsPlaylistFragment
                                     @NonNull final MenuInflater inflater) {
         super.onCreateOptionsMenu(menu, inflater);
         inflater.inflate(R.menu.menu_history, menu);
+        final MenuItem search = menu.findItem(R.id.action_history_search);
+        if (search != null && search.getActionView() instanceof androidx.appcompat.widget.SearchView) {
+            final androidx.appcompat.widget.SearchView view =
+                    (androidx.appcompat.widget.SearchView) search.getActionView();
+            view.setQueryHint("Search history");
+            view.setOnQueryTextListener(new androidx.appcompat.widget.SearchView
+                    .OnQueryTextListener() {
+                @Override
+                public boolean onQueryTextSubmit(final String query) {
+                    return true;
+                }
+
+                @Override
+                public boolean onQueryTextChange(final String text) {
+                    filter = text == null ? "" : text.trim();
+                    showFiltered();
+                    return true;
+                }
+            });
+            search.setOnActionExpandListener(new MenuItem.OnActionExpandListener() {
+                @Override
+                public boolean onMenuItemActionExpand(final MenuItem item) {
+                    return true;
+                }
+
+                @Override
+                public boolean onMenuItemActionCollapse(final MenuItem item) {
+                    filter = "";
+                    showFiltered();
+                    return true;
+                }
+            });
+        }
     }
 
     ///////////////////////////////////////////////////////////////////////////
@@ -268,7 +304,8 @@ public class StatisticsPlaylistFragment
             return;
         }
 
-        itemListAdapter.addItems(processResult(result));
+        lastResult = result;
+        itemListAdapter.addItems(filtered(processResult(result)));
         if (itemsListState != null && itemsList.getLayoutManager() != null) {
             itemsList.getLayoutManager().onRestoreInstanceState(itemsListState);
             itemsListState = null;
@@ -296,6 +333,33 @@ public class StatisticsPlaylistFragment
     /*//////////////////////////////////////////////////////////////////////////
     // Utils
     //////////////////////////////////////////////////////////////////////////*/
+
+    private List<StreamStatisticsEntry> filtered(final List<StreamStatisticsEntry> all) {
+        if (all == null || filter.isEmpty()) {
+            return all;
+        }
+        final String needle = filter.toLowerCase(java.util.Locale.ROOT);
+        final List<StreamStatisticsEntry> kept = new java.util.ArrayList<>();
+        for (final StreamStatisticsEntry entry : all) {
+            final StreamEntity stream = entry.getStreamEntity();
+            if ((stream.getTitle() != null && stream.getTitle().toLowerCase(java.util.Locale.ROOT)
+                    .contains(needle)) || (stream.getUploader() != null
+                    && stream.getUploader().toLowerCase(java.util.Locale.ROOT)
+                    .contains(needle))) {
+                kept.add(entry);
+            }
+        }
+        return kept;
+    }
+
+    /** Shows the history again with the current search text applied. */
+    private void showFiltered() {
+        if (itemListAdapter == null || lastResult == null) {
+            return;
+        }
+        itemListAdapter.clearStreamItemList();
+        itemListAdapter.addItems(filtered(processResult(new java.util.ArrayList<>(lastResult))));
+    }
 
     private void toggleSortMode() {
         if (sortMode == StatisticSortMode.LAST_PLAYED) {

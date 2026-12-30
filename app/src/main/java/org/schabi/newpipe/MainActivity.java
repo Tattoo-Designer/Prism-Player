@@ -146,6 +146,10 @@ public class MainActivity extends AppCompatActivity {
                     + "savedInstanceState = [" + savedInstanceState + "]");
         }
 
+        if (savedInstanceState == null) {
+            // A fresh start: incognito ends with the app when the user asked for that.
+            org.schabi.newpipe.util.interest.Incognito.onAppClosed(getApplicationContext());
+        }
         Localization.migrateAppLanguageSettingIfNecessary(getApplicationContext());
         ThemeHelper.setDayNightMode(this);
         ThemeHelper.setTheme(this, ServiceHelper.getSelectedServiceId(this));
@@ -487,6 +491,42 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** Opens the v2 "more" bottom sheet that replaces the side drawer. */
+    /** Shows a small "Incognito" label on top of every screen while incognito mode is on. */
+    public void updateIncognitoBadge() {
+        final android.view.ViewGroup root = findViewById(android.R.id.content);
+        if (root == null) {
+            return;
+        }
+        android.widget.TextView badge = root.findViewWithTag("incognito_badge");
+        final boolean on = org.schabi.newpipe.util.interest.Incognito.isOn(this);
+        if (badge == null) {
+            if (!on) {
+                return;
+            }
+            badge = new android.widget.TextView(this);
+            badge.setTag("incognito_badge");
+            badge.setText("Incognito");
+            badge.setTextColor(android.graphics.Color.WHITE);
+            badge.setTextSize(11);
+            badge.setPadding(24, 6, 24, 6);
+            final android.graphics.drawable.GradientDrawable shape =
+                    new android.graphics.drawable.GradientDrawable();
+            shape.setColor(0xCC5B4B8A);
+            shape.setCornerRadius(48);
+            badge.setBackground(shape);
+            badge.setElevation(40);
+            badge.setClickable(false);
+            final android.widget.FrameLayout.LayoutParams params =
+                    new android.widget.FrameLayout.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                            android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+            params.topMargin = 80;
+            root.addView(badge, params);
+        }
+        badge.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
     public void showMoreSheet() {
         final com.google.android.material.bottomsheet.BottomSheetDialog dialog =
                 new com.google.android.material.bottomsheet.BottomSheetDialog(this);
@@ -507,6 +547,16 @@ public class MainActivity extends AppCompatActivity {
         }
         addSheetTile(grid, dialog, R.drawable.ic_history, R.string.action_history,
                 () -> NavigationHelper.openStatisticFragment(getSupportFragmentManager()));
+        addSheetTile(grid, dialog, R.drawable.ic_incognito,
+                org.schabi.newpipe.util.interest.Incognito.isOn(this) ? "Incognito: on"
+                        : "Incognito", () -> {
+                    final boolean turnOn = !org.schabi.newpipe.util.interest.Incognito.isOn(this);
+                    org.schabi.newpipe.util.interest.Incognito.set(this, turnOn);
+                    updateIncognitoBadge();
+                    android.widget.Toast.makeText(this, turnOn
+                            ? "Incognito on: nothing new is saved to history or interests"
+                            : "Incognito off", android.widget.Toast.LENGTH_SHORT).show();
+                });
         addSheetTile(grid, dialog, R.drawable.ic_file_download, R.string.downloads,
                 () -> NavigationHelper.openDownloads(this));
         addSheetTile(grid, dialog, R.drawable.ic_info_outline, R.string.tab_about,
@@ -781,6 +831,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onResume() {
+        updateIncognitoBadge();
         // Change the date format to match the selected language on resume
         Localization.initPrettyTime(Localization.resolvePrettyTime());
         super.onResume();

@@ -59,6 +59,13 @@ public final class InterestStore {
     private final LinkedHashSet<String> seenShorts = new LinkedHashSet<>();
     private final Map<String, Integer> badChannels = new LinkedHashMap<>();
     private final Map<String, Integer> badTerms = new LinkedHashMap<>();
+    /** Topics the user added by hand, in the order added. */
+    private final LinkedHashSet<String> addedTopics = new LinkedHashSet<>();
+    /** More / Less / Mute chosen by hand for a topic (learned or added). */
+    private final Map<String, InterestModel.Level> levels = new LinkedHashMap<>();
+    private InterestModel.Novelty novelty = InterestModel.Novelty.MEDIUM;
+    private int addedCursor;
+    private static final int ADDED_PER_ROUND = 6;
     /** Highest weight already counted for a video in this process: avoids repeated work. */
     private final Map<String, Integer> counted = new ConcurrentHashMap<>();
     private boolean seeded;
@@ -86,6 +93,9 @@ public final class InterestStore {
      * double; streams of unknown length count after a minute.
      */
     public void onProgress(@NonNull final StreamInfo info, final long progressMillis) {
+        if (Incognito.isOn(app)) {
+            return;
+        }
         final long length = info.getDuration() * 1000;
         final int level;
         if (length <= 0) {
@@ -210,6 +220,18 @@ public final class InterestStore {
             }
         }
         result.addAll(removedTopics);
+        result.addAll(mutedTopics());
+        return result;
+    }
+
+    /** Muted topics, as single words (a muted phrase contributes each of its words). */
+    private Set<String> mutedTopics() {
+        final Set<String> result = new HashSet<>();
+        for (final Map.Entry<String, InterestModel.Level> e : levels.entrySet()) {
+            if (e.getValue() == InterestModel.Level.MUTE) {
+                result.add(e.getKey());
+            }
+        }
         return result;
     }
 
@@ -225,7 +247,73 @@ public final class InterestStore {
     /** Topics to search for, in the 50% top / 20% related / 30% older mix. */
     @NonNull
     public synchronized List<InterestModel.Pick> pick(final int count) {
-        return model.pick(count, blockedTags(), new Random());
+        final Random random = new Random();
+        final Set<String> blocked = blockedTags();
+        // Topics added by hand always get a search; with many, a few at a time take turns.
+        final List<String> added = new ArrayList<>();
+        for (final String topic : addedTopics) {
+            if (!blocked.contains(topic)) {
+                added.add(topic);
+            }
+        }
+        final List<InterestModel.Pick> picks = new ArrayList<>();
+        final Set<String> taken = new HashSet<>();
+        final int turn = Math.min(ADDED_PER_ROUND, added.size());
+        for (int i = 0; i < turn; i++) {
+            final String topic = added.get((addedCursor + i) % added.size());
+            picks.add(new InterestModel.Pick(topic, InterestModel.Kind.ADDED));
+            taken.add(topic);
+        }
+        if (!added.isEmpty()) {
+            addedCursor = (addedCursor + turn) % added.size();
+        }
+        // A related topic or two next to the added ones widens the search.
+        int relatedAdded = 0;
+        for (final InterestModel.Pick pick : new ArrayList<>(picks)) {
+            if (relatedAdded >= 2) {
+                break;
+            }
+            final List<String> near = new ArrayList<>();
+            for (final String word : InterestModel.words(pick.tag)) {
+                near.addAll(model.related(InterestModel.normalize(word)));
+            }
+            near.removeAll(blocked);
+            near.removeAll(taken);
+            if (!near.isEmpty()) {
+                final String topic = near.get(random.nextInt(near.size()));
+                picks.add(new InterestModel.Pick(topic, InterestModel.Kind.RELATED));
+                taken.add(topic);
+                relatedAdded++;
+            }
+        }
+        for (final InterestModel.Pick pick : model.pick(count, blocked, random)) {
+            if (taken.add(pick.tag)) {
+                picks.add(pick);
+            }
+        }
+        return picks;
+    }
+
+    /** True when the title matches a topic the user muted. */
+    public synchronized boolean isMuted(@NonNull final StreamInfoItem item) {
+        final Set<String> muted = mutedTopics();
+        if (muted.isEmpty()) {
+            return false;
+        }
+        final List<String> tags = InterestModel.tags(item.getName(), null, null, null);
+        final Set<String> words = new HashSet<>(tags);
+        for (final String topic : muted) {
+            boolean all = true;
+            boolean any = false;
+            for (final String word : InterestModel.words(topic)) {
+                any = true;
+                all &= words.contains(InterestModel.normalize(word));
+            }
+            if (any && all) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** How well a video matches; higher is better. */
@@ -261,6 +349,94 @@ public final class InterestStore {
         return result;
     }
 
+    // region Your topics
+
+    @NonNull
+    public synchronized List<String> addedTopics() {
+        return new ArrayList<>(addedTopics);
+    }
+
+    /** Adds a topic by hand; returns false when it is empty or already there. */
+    public synchronized boolean addTopic(final String raw) {
+        final String topic = raw == null ? "" : raw.trim().toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("\\s+", " ");
+        if (topic.length() < 2 || topic.length() > 40 || addedTopics.contains(topic)) {
+            return false;
+        }
+        addedTopics.add(topic);
+        removedTopics.remove(topic);
+        levels.remove(topic);
+        applyUserState();
+        save();
+        return true;
+    }
+
+    public synchronized void removeAddedTopic(final String topic) {
+        addedTopics.remove(topic);
+        levels.remove(topic);
+        applyUserState();
+        save();
+    }
+
+    @NonNull
+    public synchronized InterestModel.Level level(final String topic) {
+        return levels.getOrDefault(topic, InterestModel.Level.NORMAL);
+    }
+
+    public synchronized void setLevel(final String topic, final InterestModel.Level level) {
+        if (level == InterestModel.Level.NORMAL) {
+            levels.remove(topic);
+        } else {
+            levels.put(topic, level);
+        }
+        applyUserState();
+        save();
+    }
+
+    @NonNull
+    public synchronized InterestModel.Novelty novelty() {
+        return novelty;
+    }
+
+    public synchronized void setNovelty(@NonNull final InterestModel.Novelty value) {
+        novelty = value;
+        applyUserState();
+        save();
+    }
+
+    /** Muted topics by hand, for the settings screen. */
+    @NonNull
+    public synchronized Map<String, InterestModel.Level> levels() {
+        return new LinkedHashMap<>(levels);
+    }
+
+    private void applyUserState() {
+        final Map<String, Double> factors = new HashMap<>();
+        final List<String> mutedWords = new ArrayList<>();
+        for (final Map.Entry<String, InterestModel.Level> e : levels.entrySet()) {
+            final List<String> words = new ArrayList<>();
+            for (final String w : InterestModel.words(e.getKey())) {
+                words.add(InterestModel.normalize(w));
+            }
+            for (final String w : words) {
+                if (e.getValue() == InterestModel.Level.MUTE) {
+                    mutedWords.add(w);
+                } else {
+                    factors.put(w, e.getValue().factor);
+                }
+            }
+        }
+        final List<String> addedWords = new ArrayList<>();
+        for (final String topic : addedTopics) {
+            for (final String w : InterestModel.words(topic)) {
+                addedWords.add(InterestModel.normalize(w));
+            }
+        }
+        model.configure(factors, addedWords, mutedWords, novelty);
+    }
+
+    // endregion
+
     /** Forgets the learned interests. Videos marked "not interested" stay hidden. */
     public synchronized void reset() {
         model.clear();
@@ -273,7 +449,7 @@ public final class InterestStore {
     }
 
     public synchronized void markShortSeen(final String url) {
-        if (url != null && !seenShorts.contains(url)) {
+        if (url != null && !Incognito.isOn(app) && !seenShorts.contains(url)) {
             remember(seenShorts, url);
             save();
         }
@@ -331,6 +507,24 @@ public final class InterestStore {
             seenShorts.addAll(strings(root.optJSONArray("shorts")));
             badChannels.putAll(counts(root.optJSONObject("badChannels")));
             badTerms.putAll(counts(root.optJSONObject("badTerms")));
+            addedTopics.addAll(strings(root.optJSONArray("added")));
+            final JSONObject saved = root.optJSONObject("levels");
+            if (saved != null) {
+                for (final Iterator<String> keys = saved.keys(); keys.hasNext();) {
+                    final String key = keys.next();
+                    try {
+                        levels.put(key, InterestModel.Level.valueOf(saved.optString(key)));
+                    } catch (final IllegalArgumentException ignored) {
+                        // An unknown level is skipped.
+                    }
+                }
+            }
+            try {
+                novelty = InterestModel.Novelty.valueOf(root.optString("novelty", "MEDIUM"));
+            } catch (final IllegalArgumentException ignored) {
+                novelty = InterestModel.Novelty.MEDIUM;
+            }
+            applyUserState();
         } catch (final Exception e) {
             Log.w(TAG, "Could not read the interests", e);
         }
@@ -395,11 +589,22 @@ public final class InterestStore {
                     .put("shorts", new JSONArray(seenShorts))
                     .put("badChannels", new JSONObject(badChannels))
                     .put("badTerms", new JSONObject(badTerms))
+                    .put("added", new JSONArray(addedTopics))
+                    .put("levels", levelsJson())
+                    .put("novelty", novelty.name())
                     .toString();
             WRITER.execute(() -> write(json));
         } catch (final JSONException e) {
             Log.w(TAG, "Could not save the interests", e);
         }
+    }
+
+    private JSONObject levelsJson() throws JSONException {
+        final JSONObject o = new JSONObject();
+        for (final Map.Entry<String, InterestModel.Level> e : levels.entrySet()) {
+            o.put(e.getKey(), e.getValue().name());
+        }
+        return o;
     }
 
     private void write(final String json) {

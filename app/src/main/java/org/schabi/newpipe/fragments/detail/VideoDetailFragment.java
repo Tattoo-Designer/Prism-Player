@@ -105,6 +105,7 @@ import org.schabi.newpipe.player.event.OnKeyDownListener;
 import org.schabi.newpipe.player.event.PlayerServiceExtendedEventListener;
 import org.schabi.newpipe.player.helper.PlayerHelper;
 import org.schabi.newpipe.player.helper.PlayerHolder;
+import org.schabi.newpipe.player.helper.SleepTimer;
 import org.schabi.newpipe.player.playqueue.PlayQueue;
 import org.schabi.newpipe.player.playqueue.PlayQueueItem;
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue;
@@ -120,6 +121,7 @@ import org.schabi.newpipe.util.Localization;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.PermissionHelper;
 import org.schabi.newpipe.util.PlayButtonHelper;
+import org.schabi.newpipe.util.SafeSearch;
 import org.schabi.newpipe.util.StreamTypeUtil;
 import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.util.external_communication.KoreUtils;
@@ -371,6 +373,8 @@ public final class VideoDetailFragment
     @Override
     public void onResume() {
         super.onResume();
+        SleepTimer.setListener(this::updateSleepLabel);
+        updateSleepLabel();
         if (DEBUG) {
             Log.d(TAG, "onResume() called");
         }
@@ -441,9 +445,46 @@ public final class VideoDetailFragment
         }
     }
 
+    /** 15 / 30 / 45 / 60 minutes or the end of the video; shows what is left and can cancel. */
+    private void showSleepTimerDialog() {
+        final String[] labels = {"15 minutes", "30 minutes", "45 minutes", "60 minutes",
+                "End of video"};
+        final long[] values = {15 * 60_000L, 30 * 60_000L, 45 * 60_000L, 60 * 60_000L,
+                SleepTimer.END_OF_VIDEO};
+        final androidx.appcompat.app.AlertDialog.Builder dialog =
+                new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                        .setTitle(SleepTimer.isRunning()
+                                ? "Sleep timer \u00b7 " + SleepTimer.describe(
+                                SleepTimer.remaining()) + " left"
+                                : "Sleep timer")
+                        .setItems(labels, (d, which) -> {
+                            if (!SleepTimer.start(requireContext(), values[which])) {
+                                android.widget.Toast.makeText(requireContext(),
+                                        "Start a video first", android.widget.Toast.LENGTH_SHORT)
+                                        .show();
+                            }
+                        })
+                        .setNegativeButton(R.string.cancel, null);
+        if (SleepTimer.isRunning()) {
+            dialog.setNeutralButton("Turn off",
+                    (d, w) -> SleepTimer.cancel(requireContext(), true));
+        }
+        dialog.show();
+    }
+
+    /** Shows the time left on the Sleep button. */
+    private void updateSleepLabel() {
+        if (binding == null) {
+            return;
+        }
+        binding.detailControlsSleep.setText(SleepTimer.isRunning()
+                ? SleepTimer.describe(SleepTimer.remaining()) : "Sleep");
+    }
+
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        SleepTimer.setListener(null);
         applyDiscLook(false);
         if (watchExtras != null) {
             watchExtras.dispose();
@@ -522,6 +563,7 @@ public final class VideoDetailFragment
                         dialog -> dialog.show(getParentFragmentManager(), TAG)));
             }
         }));
+        binding.detailControlsSleep.setOnClickListener(v -> showSleepTimerDialog());
         binding.detailControlsDownload.setOnClickListener(v -> {
             if (PermissionHelper.checkStoragePermissions(activity,
                     PermissionHelper.DOWNLOAD_DIALOG_REQUEST_CODE)) {
@@ -999,15 +1041,14 @@ public final class VideoDetailFragment
     }
 
     private void runWorker(final boolean forceLoad, final boolean addToBackStack) {
-        final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
         currentWorker = ExtractorHelper.getStreamInfo(serviceId, url, forceLoad)
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(result -> {
                     isLoading.set(false);
                     hideMainPlayerOnLoadingNewStream();
-                    if (result.getAgeLimit() != NO_AGE_LIMIT && !prefs.getBoolean(
-                            getString(R.string.show_age_restricted_content), false)) {
+                    if (result.getAgeLimit() != NO_AGE_LIMIT
+                            && SafeSearch.isOn(requireContext())) {
                         hideAgeRestrictedContent();
                     } else {
                         handleResult(result);
@@ -1604,8 +1645,7 @@ public final class VideoDetailFragment
     }
 
     private void hideAgeRestrictedContent() {
-        showTextError(getString(R.string.restricted_video,
-                getString(R.string.show_age_restricted_content_title)));
+        showTextError(getString(R.string.safe_search_blocked));
     }
 
     private void setupBroadcastReceiver() {
@@ -2250,7 +2290,7 @@ public final class VideoDetailFragment
                 org.schabi.newpipe.util.V2Ui.bodyFace(context));
         final android.widget.TextView[] actions = {binding.detailControlsPlaylistAppend,
                 binding.detailControlsBackground, binding.detailControlsPopup,
-                binding.detailControlsDownload};
+                binding.detailControlsDownload, binding.detailControlsSleep};
         // Same actions as before, named like the Prism boards.
         binding.detailControlsPlaylistAppend.setText("Save");
         binding.detailControlsBackground.setText("Audio only");

@@ -38,9 +38,11 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.local.feed.FeedViewModel
 import org.schabi.newpipe.player.playqueue.PlayQueueItem
 import org.schabi.newpipe.util.ExtractorHelper
+import org.schabi.newpipe.util.interest.Incognito
 
 class HistoryRecordManager(context: Context) {
 
+    private val appContext = context.applicationContext
     private val database = NewPipeDatabase.getInstance(context)
     private val streamTable = database.streamDAO()
     private val streamHistoryTable = database.streamHistoryDAO()
@@ -52,10 +54,12 @@ class HistoryRecordManager(context: Context) {
     private val streamHistoryKey = context.getString(R.string.enable_watch_history_key)
 
     private val isSearchHistoryEnabled: Boolean
-        get() = sharedPreferences.getBoolean(searchHistoryKey, false)
+        get() = sharedPreferences.getBoolean(searchHistoryKey, false) &&
+            !Incognito.isOn(appContext)
 
     private val isStreamHistoryEnabled: Boolean
-        get() = sharedPreferences.getBoolean(streamHistoryKey, false)
+        get() = sharedPreferences.getBoolean(streamHistoryKey, false) &&
+            !Incognito.isOn(appContext)
 
     // ///////////////////////////////////////////////////////
     // Watch History
@@ -269,6 +273,9 @@ class HistoryRecordManager(context: Context) {
     }
 
     fun saveStreamState(info: StreamInfo, progressMillis: Long): Completable {
+        if (Incognito.isOn(appContext)) {
+            return Completable.complete()
+        }
         return rxCompletable(Dispatchers.IO) {
             database.withWriteTransaction {
                 val streamId = streamTable.upsert(StreamEntity(info))
